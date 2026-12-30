@@ -23,7 +23,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 150
     env:
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ runner.temp }}/vcpkg-binary-cache
       VCPKG_MAX_CONCURRENCY: 4
 
     steps:
@@ -33,7 +33,7 @@ jobs:
       - name: Cache vcpkg binary packages
         uses: actions/cache@v4
         with:
-          path: .vcpkg-cache
+          path: ${{ runner.temp }}/vcpkg-binary-cache
           key: windows-vcpkg-${{ hashFiles('vcpkg.json') }}-${{ runner.os }}
           restore-keys: |
             windows-vcpkg-${{ runner.os }}-
@@ -41,7 +41,7 @@ jobs:
       - name: Bootstrap pinned vcpkg
         shell: pwsh
         run: |
-          $vcpkgRoot = Join-Path $env:GITHUB_WORKSPACE "vcpkg"
+          $vcpkgRoot = Join-Path $env:RUNNER_TEMP "vcpkg"
           git clone https://github.com/microsoft/vcpkg.git $vcpkgRoot
           git -C $vcpkgRoot checkout 2286dbe05feeedd2b5b9961eaec3479548343dc2
           & (Join-Path $vcpkgRoot "bootstrap-vcpkg.bat") -disableMetrics
