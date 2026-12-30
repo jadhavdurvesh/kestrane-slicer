@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(KestraneSlicer VERSION 0.2.0 LANGUAGES CXX)
+project(KestraneSlicer VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,6 +21,8 @@ find_package(VTK CONFIG REQUIRED COMPONENTS
     RenderingOpenGL2
 )
 
+find_package(lib3mf CONFIG REQUIRED)
+
 qt_add_executable(KestraneSlicer
     src/main.cpp
     src/app/MainWindow.cpp
@@ -28,6 +30,8 @@ qt_add_executable(KestraneSlicer
     src/app/Theme.h
     src/viewport/ModelViewport.cpp
     src/viewport/ModelViewport.h
+    src/import/ThreeMfImporter.cpp
+    src/import/ThreeMfImporter.h
 )
 
 target_include_directories(KestraneSlicer PRIVATE src)
@@ -35,6 +39,7 @@ target_include_directories(KestraneSlicer PRIVATE src)
 target_link_libraries(KestraneSlicer PRIVATE
     Qt6::Widgets
     Qt6::OpenGLWidgets
+    lib3mf::lib3mf
     VTK::CommonCore
     VTK::CommonDataModel
     VTK::FiltersSources
@@ -57,6 +62,18 @@ vtk_module_autoinit(
         VTK::RenderingCore
         VTK::RenderingOpenGL2
 )
+
+if(WIN32)
+    # Keep runtime dependencies beside the executable for local smoke testing
+    # and the CI artifact. Qt platform plugins are handled by packaging later.
+    add_custom_command(TARGET KestraneSlicer POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy
+            $<TARGET_RUNTIME_DLLS:KestraneSlicer>
+            $<TARGET_FILE_DIR:KestraneSlicer>
+        COMMAND_EXPAND_LISTS
+        COMMENT "Copying runtime DLL dependencies"
+    )
+endif()
 
 if(MSVC)
     target_compile_options(KestraneSlicer PRIVATE /W4 /permissive-)
