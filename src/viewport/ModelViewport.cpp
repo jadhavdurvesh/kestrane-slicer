@@ -1,4 +1,5 @@
 #include "ModelViewport.h"
+#include "import/ThreeMfImporter.h"
 
 #include <QByteArray>
 #include <QLabel>
@@ -137,7 +138,6 @@ void ModelViewport::createReferenceBuildPlate()
 
 bool ModelViewport::loadStlFile(const QString &filePath, QString *errorMessage)
 {
-    // The VTK utf8 feature is enabled in vcpkg; preserve Unicode Windows paths.
     const QByteArray utf8Path = filePath.toUtf8();
 
     vtkNew<vtkSTLReader> reader;
@@ -145,13 +145,27 @@ bool ModelViewport::loadStlFile(const QString &filePath, QString *errorMessage)
     reader->MergingOn();
     reader->Update();
 
-    vtkPolyData *output = reader->GetOutput();
+    return displayModel(reader->GetOutput(), "model units", errorMessage);
+}
+
+bool ModelViewport::load3mfFile(const QString &filePath, QString *errorMessage)
+{
+    auto mesh = ThreeMfImporter::load(filePath, errorMessage);
+    if (!mesh)
+        return false;
+
+    return displayModel(mesh.GetPointer(), "mm", errorMessage);
+}
+
+bool ModelViewport::displayModel(
+    vtkPolyData *output,
+    const QString &dimensionUnit,
+    QString *errorMessage)
+{
     if (output == nullptr || output->GetNumberOfPoints() == 0 ||
         output->GetNumberOfPolys() == 0) {
-        if (errorMessage != nullptr) {
-            *errorMessage = "The file did not contain a readable STL triangle mesh. "
-                            "Check that the file is valid and try again.";
-        }
+        if (errorMessage != nullptr)
+            *errorMessage = "The file did not contain a readable triangle mesh.";
         return false;
     }
 
@@ -160,7 +174,7 @@ bool ModelViewport::loadStlFile(const QString &filePath, QString *errorMessage)
     for (double bound : bounds) {
         if (!std::isfinite(bound)) {
             if (errorMessage != nullptr)
-                *errorMessage = "The STL file contains invalid geometry coordinates.";
+                *errorMessage = "The model contains invalid geometry coordinates.";
             return false;
         }
     }
@@ -182,6 +196,7 @@ bool ModelViewport::loadStlFile(const QString &filePath, QString *errorMessage)
     sizeX_ = bounds[1] - bounds[0];
     sizeY_ = bounds[3] - bounds[2];
     sizeZ_ = bounds[5] - bounds[4];
+    dimensionUnit_ = dimensionUnit;
 
     emptyState_->hide();
     resetCamera();
@@ -190,12 +205,13 @@ bool ModelViewport::loadStlFile(const QString &filePath, QString *errorMessage)
 
 QString ModelViewport::modelSummary() const
 {
-    return QString("%1 vertices\n%2 triangles\nBounding box: %3 × %4 × %5 model units")
+    return QString("%1 vertices\n%2 triangles\nBounding box: %3 × %4 × %5 %6")
         .arg(vertexCount_)
         .arg(triangleCount_)
         .arg(sizeX_, 0, 'f', 2)
         .arg(sizeY_, 0, 'f', 2)
-        .arg(sizeZ_, 0, 'f', 2);
+        .arg(sizeZ_, 0, 'f', 2)
+        .arg(dimensionUnit_);
 }
 
 void ModelViewport::clearModel()
