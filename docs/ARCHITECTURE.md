@@ -19,16 +19,24 @@ Qt 6 application shell
                   |
              VTK renderer
                   |
-             vtkSTLReader
+          +-------+--------+
+          |                |
+       STL reader      ThreeMfImporter
+       (VTK)               |
+                       lib3mf
+            build items, components,
+            transforms and model units
 ```
 
-## Current viewport
+## Current viewport and import
 
 - `ModelViewport` owns the VTK render window, renderer, model actor and reference build plate.
 - STL parsing is delegated to `vtkSTLReader`; Kestrane does not implement a second STL parser.
-- The imported mesh is copied into Kestrane's model data object before the reader is released.
+- 3MF package parsing is delegated to lib3mf.
+- `ThreeMfImporter` follows 3MF build items, expands mesh and component objects, applies nested transforms and converts declared model units to millimetres.
+- The current viewport combines imported 3MF build items into one triangle mesh. Per-object editing and material visualization are future work.
 - The model is centred in X/Y and translated so its lowest Z coordinate rests on the reference plate.
-- STL units are unspecified by the file format; the UI labels dimensions as model units.
+- STL units are unspecified by the file format; dimensions are displayed as model units.
 - The 220 × 220 reference plate is illustrative until printer profiles are implemented.
 
 ## Planned application boundaries
