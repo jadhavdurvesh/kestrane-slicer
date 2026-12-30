@@ -40,7 +40,9 @@ QPushButton *makeButton(const QString &text, bool primary = false)
 
 bool isSupportedModelFile(const QString &path)
 {
-    return QFileInfo(path).suffix().compare("stl", Qt::CaseInsensitive) == 0;
+    const QString suffix = QFileInfo(path).suffix();
+    return suffix.compare("stl", Qt::CaseInsensitive) == 0 ||
+           suffix.compare("3mf", Qt::CaseInsensitive) == 0;
 }
 }
 
@@ -185,7 +187,7 @@ QWidget *MainWindow::createInspector()
 
     layout->addStretch();
 
-    auto *note = makeLabel("STL import and interactive viewing are available. 3MF and slicing support are in development.");
+    auto *note = makeLabel("STL and 3MF mesh import are available. Slicing and advanced material data are still in development.");
     note->setObjectName("Muted");
     note->setWordWrap(true);
     layout->addWidget(note);
@@ -199,7 +201,7 @@ void MainWindow::openModelDialog()
         this,
         "Open 3D model",
         QString(),
-        "STL mesh (*.stl)"
+        "3D models (*.stl *.3mf)"
     );
 
     if (!path.isEmpty())
@@ -209,12 +211,17 @@ void MainWindow::openModelDialog()
 bool MainWindow::loadModel(const QString &filePath)
 {
     if (!isSupportedModelFile(filePath)) {
-        QMessageBox::information(this, "Unsupported file", "This milestone supports STL files. 3MF support is planned.");
+        QMessageBox::information(this, "Unsupported file", "Supported formats are STL and 3MF.");
         return false;
     }
 
     QString errorMessage;
-    if (!modelViewport_->loadStlFile(filePath, &errorMessage)) {
+    const QString suffix = QFileInfo(filePath).suffix();
+    const bool loaded = suffix.compare("3mf", Qt::CaseInsensitive) == 0
+        ? modelViewport_->load3mfFile(filePath, &errorMessage)
+        : modelViewport_->loadStlFile(filePath, &errorMessage);
+
+    if (!loaded) {
         QMessageBox::warning(this, "Could not open model", errorMessage);
         statusBar()->showMessage("Model import failed", 5000);
         return false;
