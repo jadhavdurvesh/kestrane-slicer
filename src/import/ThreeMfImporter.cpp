@@ -103,7 +103,7 @@ vtkSmartPointer<vtkPolyData> ThreeMfImporter::load(
     auto fail = [errorMessage](const QString &message) -> vtkSmartPointer<vtkPolyData> {
         if (errorMessage != nullptr)
             *errorMessage = message;
-        return nullptr;
+        return vtkSmartPointer<vtkPolyData>{};
     };
 
     try {
@@ -111,7 +111,6 @@ vtkSmartPointer<vtkPolyData> ThreeMfImporter::load(
         auto model = wrapper->CreateModel();
 
         auto reader = model->QueryReader("3mf");
-        reader->SetStrictModeActive(true);
         reader->ReadFromFile(filePath.toUtf8().toStdString());
 
         const double unitScale = unitScaleToMillimetres(model->GetUnit());
