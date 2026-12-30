@@ -1,6 +1,6 @@
 #include "ModelViewport.h"
 
-#include <QFile>
+#include <QByteArray>
 #include <QLabel>
 #include <QStackedLayout>
 #include <QVTKOpenGLNativeWidget.h>
@@ -69,7 +69,10 @@ ModelViewport::ModelViewport(QWidget *parent)
     renderer_->AddActor(modelActor_);
 
     auto style = vtkSmartPointer<vtkInteractorStyleTrackballCamera>::New();
-    renderWindow_->GetInteractor()->SetInteractorStyle(style);
+    if (auto *interactor = vtkWidget_->interactor()) {
+        interactor->SetInteractorStyle(style);
+        renderWindow_->SetInteractor(interactor);
+    }
 
     resetCamera();
 }
@@ -134,10 +137,11 @@ void ModelViewport::createReferenceBuildPlate()
 
 bool ModelViewport::loadStlFile(const QString &filePath, QString *errorMessage)
 {
-    const QByteArray nativePath = QFile::encodeName(filePath);
+    // The VTK utf8 feature is enabled in vcpkg; preserve Unicode Windows paths.
+    const QByteArray utf8Path = filePath.toUtf8();
 
     vtkNew<vtkSTLReader> reader;
-    reader->SetFileName(nativePath.constData());
+    reader->SetFileName(utf8Path.constData());
     reader->MergingOn();
     reader->Update();
 
