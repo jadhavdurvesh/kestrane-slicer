@@ -18,12 +18,14 @@ public:
     explicit ModelViewport(QWidget *parent = nullptr);
 
     bool loadStlFile(const QString &filePath, QString *errorMessage = nullptr);
+    bool load3mfFile(const QString &filePath, QString *errorMessage = nullptr);
     QString modelSummary() const;
     void clearModel();
 
 private:
     void createReferenceBuildPlate();
     void resetCamera();
+    bool displayModel(vtkPolyData *data, const QString &dimensionUnit, QString *errorMessage);
 
     QVTKOpenGLNativeWidget *vtkWidget_{nullptr};
     QLabel *emptyState_{nullptr};
@@ -39,4 +41,5 @@ private:
     double sizeX_{0.0};
     double sizeY_{0.0};
     double sizeZ_{0.0};
+    QString dimensionUnit_{"model units"};
 };
