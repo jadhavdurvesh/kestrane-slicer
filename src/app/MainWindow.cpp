@@ -85,7 +85,7 @@ QWidget *MainWindow::createSidebar()
     layout->setSpacing(12);
 
     layout->addWidget(makeLabel("KESTRANE", "Brand"));
-    layout->addWidget(makeLabel("SLICER  ·  0.2.0", "Muted"));
+    layout->addWidget(makeLabel("SLICER  ·  0.3.0", "Muted"));
     layout->addSpacing(24);
     layout->addWidget(makeLabel("WORKSPACE", "Muted"));
     layout->addWidget(makeButton("  Prepare"));
