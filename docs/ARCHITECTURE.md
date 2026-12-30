@@ -1,31 +1,60 @@
-# Architecture decision record — initial direction
+# Architecture decision record
 
 ## Product boundary
 
-Kestrane Slicer owns the desktop experience, project workflow, profile UX, preview UX and application orchestration. A replaceable slicing-engine adapter owns communication with the selected slicing implementation.
+Kestrane owns the product experience: application shell, navigation, print workflow, project documents, printer profiles, settings, progress reporting and user-facing diagnostics.
 
-## Proposed dependency boundaries
+Open-source dependencies provide mature infrastructure behind clear boundaries. The UI must not depend directly on slicer-engine internals.
+
+## Current application flow
 
 ```text
-Desktop UI (Qt)
-    |
-Application services / job orchestration
-    |------------------|
-Project & profiles   Slicing adapter
-                         |
-                 Engine implementation
-                         |
-             Toolpaths / G-code / reports
+Qt 6 application shell
+        |
+        +---- Kestrane workspace and inspector
+        |
+        +---- ModelViewport
+                  |
+             VTK Qt widget
+                  |
+             VTK renderer
+                  |
+             vtkSTLReader
 ```
 
-## Decisions still required
+## Current viewport
 
-- Select and pin the slicer engine after CLI/API and licence review.
-- Decide whether the first integration is a subprocess or in-process library.
-- Select a 3D viewport implementation and validate Windows GPU-driver compatibility.
-- Define printer-profile compatibility and migration rules.
-- Define supported G-code dialects and output-validation requirements.
+- `ModelViewport` owns the VTK render window, renderer, model actor and reference build plate.
+- STL parsing is delegated to `vtkSTLReader`; Kestrane does not implement a second STL parser.
+- The imported mesh is copied into Kestrane's model data object before the reader is released.
+- The model is centred in X/Y and translated so its lowest Z coordinate rests on the reference plate.
+- STL units are unspecified by the file format; the UI labels dimensions as model units.
+- The 220 × 220 reference plate is illustrative until printer profiles are implemented.
 
-## Why the adapter matters
+## Planned application boundaries
 
-The UI must not depend on engine-specific classes or data structures. Convert engine output into Kestrane-owned data transfer objects (layers, paths, warnings and estimates) at the adapter boundary. This keeps coupling low and makes engine replacement testable.
+```text
+Qt UI
+ |
+Application services / job orchestration
+ |------------------------|-----------------------|
+Project & profiles     Model document        Slicing adapter
+                           |                       |
+                     Import adapters        Selected engine
+                     STL / 3MF              (future decision)
+                           |                       |
+                    VTK / lib3mf           Toolpaths / G-code
+```
+
+## Slicing-engine decision
+
+OrcaSlicer and PrusaSlicer are candidates, not yet selected. The first integration should be evaluated as a separate process with structured inputs/outputs before considering in-process linking. This keeps the Qt UI isolated and makes engine upgrades or replacement less disruptive. AGPL-3.0 obligations must be reviewed before selecting or distributing an integrated engine.
+
+## Reliability rules
+
+1. Treat external libraries as pinned dependencies with recorded licences.
+2. Never block the UI thread with long-running import or slicing tasks.
+3. Validate data at boundaries and display actionable errors.
+4. Preserve the last successfully loaded model when a new import fails.
+5. Test against known reference models and compare stable output metadata.
+6. Keep unit handling explicit; do not silently interpret STL coordinates as millimetres.
