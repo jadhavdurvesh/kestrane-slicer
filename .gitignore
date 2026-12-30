@@ -1,7 +1,10 @@
 /build/
 /out/
+/vcpkg_installed/
+/.vcpkg-cache/
 /.vs/
-/.idea/
+.vscode/
+.idea/
 *.user
 *.suo
 *.VC.db
