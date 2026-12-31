@@ -407,7 +407,7 @@ QString ModelViewport::modelSummary() const
         selected->mesh->GetBounds(bounds);
 
     return QString(
-        "%1 object(s) in scene\\n%2 vertices\\n%3 triangles\\n"
+        "%1 object(s) in scene\n%2 vertices\n%3 triangles\n"
         "Size: %4 × %5 × %6 %7"
     )
         .arg(scene_.count())
