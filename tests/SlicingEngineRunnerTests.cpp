@@ -51,8 +51,15 @@ int main(int argc, char *argv[])
         return lastResult;
     };
 
-    const QString outputPath = temporaryDirectory.filePath("slice result.gcode");
-    SlicingProcessResult success = run({"--output", outputPath}, outputPath);
+    SlicingProcessRequest invalidRequest;
+    invalidRequest.executablePath = temporaryDirectory.filePath("missing-engine.exe");
+    QString invalidStartError;
+    assert(!runner.start(invalidRequest, &invalidStartError));
+    assert(invalidStartError.contains("does not exist"));
+
+    const QString outputName = "slice result.gcode";
+    const QString outputPath = temporaryDirectory.filePath(outputName);
+    SlicingProcessResult success = run({"--output", outputName}, outputName);
     assert(success.success);
     assert(!success.cancelled);
     assert(success.exitCode == 0);
