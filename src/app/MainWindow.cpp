@@ -107,7 +107,12 @@ MainWindow::MainWindow(QWidget *parent)
     connect(openAction, &QAction::triggered, this, &MainWindow::openModelDialog);
     addAction(openAction);
 
-    statusBar()->showMessage("Ready · Drop an STL or 3MF file, or choose Open file");
+    if (const PrinterProfile *printer = profileCatalog_.selectedPrinter())
+        modelViewport_->setBuildVolume(printer->bedWidthMm, printer->bedDepthMm);
+    if (!profilesLoaded)
+        statusBar()->showMessage(QString("Profile library warning: %1").arg(profileLoadError));
+    else
+        statusBar()->showMessage("Ready · Drop an STL or 3MF file, or choose Open file");
 }
 
 QWidget *MainWindow::createSidebar()
@@ -578,6 +583,7 @@ void MainWindow::refreshSceneControls()
             ? "No models loaded"
             : QString("%1 object(s)").arg(modelViewport_->objectCount())
     );
+    refreshBuildVolumeStatus();
 }
 
 void MainWindow::updateInspectorForSelection()
@@ -595,6 +601,22 @@ void MainWindow::updateInspectorForSelection()
         modelNameLabel_->setText(object->name);
         modelStatsLabel_->setText(modelViewport_->modelSummary());
         visibilityButton_->setText(object->visible ? "Hide" : "Show");
+
+        {
+            const QSignalBlocker unitBlock(unitCombo_);
+            int unitIndex = 0;
+            if (std::abs(object->unitToMillimetres - 1.0) < 0.0001) unitIndex = 1;
+            else if (std::abs(object->unitToMillimetres - 10.0) < 0.0001) unitIndex = 2;
+            else if (std::abs(object->unitToMillimetres - 25.4) < 0.0001) unitIndex = 3;
+            else if (std::abs(object->unitToMillimetres - 1000.0) < 0.0001) unitIndex = 4;
+            unitCombo_->setCurrentIndex(unitIndex);
+        }
+        unitCombo_->setEnabled(object->unitChoiceRequired);
+        positionUnitsLabel_->setText(
+            object->unitToMillimetres > 0.0
+                ? QString("POSITION  ·  %1").arg(object->dimensionUnit)
+                : "POSITION  ·  choose model units"
+        );
 
         const double positionValues[3]{
             object->transform.position.x,
@@ -626,6 +648,10 @@ void MainWindow::updateInspectorForSelection()
     } else {
         modelNameLabel_->setText("No model selected");
         modelStatsLabel_->setText("Import an STL or 3MF mesh to begin.");
+        const QSignalBlocker unitBlock(unitCombo_);
+        unitCombo_->setCurrentIndex(0);
+        unitCombo_->setEnabled(false);
+        positionUnitsLabel_->setText("POSITION  ·  model units");
         for (int axis = 0; axis < 3; ++axis) {
             positionInputs_[axis]->setEnabled(false);
             rotationInputs_[axis]->setEnabled(false);
@@ -657,8 +683,128 @@ void MainWindow::applySelectedTransformFromControls()
         scaleInputs_[2]->value()
     };
 
-    if (modelViewport_->setSelectedTransform(transform))
+    if (modelViewport_->setSelectedTransform(transform)) {
         modelStatsLabel_->setText(modelViewport_->modelSummary());
+        refreshBuildVolumeStatus();
+    }
+}
+
+void MainWindow::refreshProfileControls()
+{
+    updatingProfileControls_ = true;
+    const QSignalBlocker printerBlock(printerProfileCombo_);
+    const QSignalBlocker filamentBlock(filamentProfileCombo_);
+    const QSignalBlocker processBlock(processProfileCombo_);
+
+    printerProfileCombo_->clear();
+    for (const PrinterProfile &profile : profileCatalog_.printers())
+        printerProfileCombo_->addItem(profile.name, profile.id);
+    if (const PrinterProfile *selected = profileCatalog_.selectedPrinter())
+        printerProfileCombo_->setCurrentIndex(printerProfileCombo_->findData(selected->id));
+
+    filamentProfileCombo_->clear();
+    for (const FilamentProfile &profile : profileCatalog_.filaments())
+        filamentProfileCombo_->addItem(profile.name, profile.id);
+    if (const FilamentProfile *selected = profileCatalog_.selectedFilament())
+        filamentProfileCombo_->setCurrentIndex(filamentProfileCombo_->findData(selected->id));
+
+    processProfileCombo_->clear();
+    for (const ProcessProfile &profile : profileCatalog_.processes())
+        processProfileCombo_->addItem(profile.name, profile.id);
+    if (const ProcessProfile *selected = profileCatalog_.selectedProcess())
+        processProfileCombo_->setCurrentIndex(processProfileCombo_->findData(selected->id));
+
+    if (const PrinterProfile *profile = profileCatalog_.selectedPrinter()) {
+        printerDetailsLabel_->setText(
+            QString("%1 × %2 × %3 mm · %4 mm nozzle")
+                .arg(profile->bedWidthMm, 0, 'f', 0)
+                .arg(profile->bedDepthMm, 0, 'f', 0)
+                .arg(profile->maxHeightMm, 0, 'f', 0)
+                .arg(profile->nozzleDiameterMm, 0, 'f', 1)
+        );
+    }
+
+    if (const FilamentProfile *profile = profileCatalog_.selectedFilament()) {
+        filamentDetailsLabel_->setText(
+            QString("%1 · %2 mm · nozzle %3 °C · bed %4 °C · fan %5%")
+                .arg(profile->material)
+                .arg(profile->diameterMm, 0, 'f', 2)
+                .arg(profile->nozzleTemperatureC)
+                .arg(profile->bedTemperatureC)
+                .arg(profile->coolingFanPercent)
+        );
+    }
+
+    if (const ProcessProfile *profile = profileCatalog_.selectedProcess()) {
+        processDetailsLabel_->setText(
+            QString("Layer %1 mm · %2 walls · %3% infill · %4 mm/s")
+                .arg(profile->layerHeightMm, 0, 'f', 2)
+                .arg(profile->wallCount)
+                .arg(profile->infillPercent)
+                .arg(profile->printSpeedMmPerSecond, 0, 'f', 0)
+        );
+    }
+
+    updatingProfileControls_ = false;
+}
+
+void MainWindow::refreshBuildVolumeStatus(bool showDetails)
+{
+    const PrinterProfile *printer = profileCatalog_.selectedPrinter();
+    if (printer == nullptr) {
+        buildVolumeStatusLabel_->setText("Select a printer profile to check the build volume.");
+        return;
+    }
+
+    if (modelViewport_->sceneObjects().isEmpty()) {
+        buildVolumeStatusLabel_->setText("No models to check.");
+        return;
+    }
+
+    const auto results = BuildVolumeValidator::validate(
+        modelViewport_->sceneObjects(),
+        *printer
+    );
+
+    int outsideCount = 0;
+    int unitsRequiredCount = 0;
+    int checkedCount = 0;
+    QStringList details;
+
+    for (const BuildVolumeItemResult &result : results) {
+        if (result.message.startsWith("Hidden object"))
+            continue;
+
+        if (result.state == BuildVolumeState::WithinVolume)
+            ++checkedCount;
+        else if (result.state == BuildVolumeState::OutOfBounds)
+            ++outsideCount;
+        else
+            ++unitsRequiredCount;
+
+        details.push_back(QString("%1: %2").arg(result.objectName, result.message));
+    }
+
+    const QString summary = (outsideCount > 0 || unitsRequiredCount > 0)
+        ? QString("Fit check: %1 outside · %2 need units").arg(outsideCount).arg(unitsRequiredCount)
+        : QString("Fit check: %1 object(s) inside volume").arg(checkedCount);
+
+    buildVolumeStatusLabel_->setText(summary);
+    buildVolumeStatusLabel_->setToolTip(details.join("\n"));
+
+    if (showDetails) {
+        QMessageBox::information(
+            this,
+            "Build volume check",
+            QString("%1\n\nPrinter: %2\nBuild volume: %3 × %4 × %5 mm\n\n%6")
+                .arg(summary)
+                .arg(printer->name)
+                .arg(printer->bedWidthMm, 0, 'f', 0)
+                .arg(printer->bedDepthMm, 0, 'f', 0)
+                .arg(printer->maxHeightMm, 0, 'f', 0)
+                .arg(details.join("\n"))
+        );
+    }
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent *event)
