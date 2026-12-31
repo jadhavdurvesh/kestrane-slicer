@@ -2,13 +2,19 @@
 
 #include <QApplication>
 #include <QFont>
+#include <QSurfaceFormat>
+#include <QVTKOpenGLNativeWidget.h>
 
 int main(int argc, char *argv[])
 {
+    // VTK's Qt widget must use the surface format it expects before
+    // QApplication creates the first OpenGL context.
+    QSurfaceFormat::setDefaultFormat(QVTKOpenGLNativeWidget::defaultFormat());
+
     QApplication app(argc, argv);
     QApplication::setApplicationName("Kestrane Slicer");
     QApplication::setOrganizationName("Kestrane");
-    QApplication::setApplicationVersion("0.1.0");
+    QApplication::setApplicationVersion("0.3.0");
 
     QFont font("Segoe UI", 10);
     app.setFont(font);

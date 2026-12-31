@@ -58,4 +58,3 @@ inline constexpr auto stylesheet = R"(
     }
 )";
 }
-}
