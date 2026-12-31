@@ -50,7 +50,8 @@
 - [x] Transformed build-volume validation (X, Y and Z)
 - [x] Profile and build-volume regression tests
 - [ ] Windows CI build and CTest verification
-- [ ] Profile editing/deletion UI and schema migration
+- [x] Profile editing/deletion UI and last-profile safeguards
+- [ ] Schema migration
 - [ ] Non-rectangular build volume support and real-world printer profile verification
 
 ## v0.6.0 — slicing foundation
