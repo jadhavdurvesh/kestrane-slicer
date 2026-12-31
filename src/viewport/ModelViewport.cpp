@@ -284,26 +284,24 @@ void ModelViewport::applyObjectTransform(const SceneObject &object)
 
     vtkNew<vtkTransform> transform;
     transform->PreMultiply();
-    transform->Translate(
-        object.originOffset.x * unitScale,
-        object.originOffset.y * unitScale,
-        object.originOffset.z * unitScale
-    );
-    transform->Translate(
-        object.transform.position.x * unitScale,
-        object.transform.position.y * unitScale,
-        object.transform.position.z * unitScale
-    );
-    transform->Translate(pivotX * unitScale, pivotY * unitScale, pivotZ * unitScale);
-    transform->RotateZ(object.transform.rotation.z);
-    transform->RotateY(object.transform.rotation.y);
-    transform->RotateX(object.transform.rotation.x);
-    transform->Scale(
-        object.transform.scale.x * unitScale,
-        object.transform.scale.y * unitScale,
-        object.transform.scale.z * unitScale
-    );
+    // M = unitScale * T(offset + position) * T(pivot) *
+    //     Rz * Ry * Rx * Scale * T(-pivot).
     transform->Translate(-pivotX, -pivotY, -pivotZ);
+    transform->Scale(
+        object.transform.scale.x,
+        object.transform.scale.y,
+        object.transform.scale.z
+    );
+    transform->RotateX(object.transform.rotation.x);
+    transform->RotateY(object.transform.rotation.y);
+    transform->RotateZ(object.transform.rotation.z);
+    transform->Translate(pivotX, pivotY, pivotZ);
+    transform->Translate(
+        object.originOffset.x + object.transform.position.x,
+        object.originOffset.y + object.transform.position.y,
+        object.originOffset.z + object.transform.position.z
+    );
+    transform->Scale(unitScale, unitScale, unitScale);
 
     actor->SetUserTransform(transform);
     actor->SetVisibility(object.visible ? 1 : 0);
