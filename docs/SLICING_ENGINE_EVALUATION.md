@@ -35,7 +35,7 @@ For the prototype, inspect the selected release's own `--help` output and pin th
 
 ### PrusaSlicer
 
-The official project README documents command-line use for automation and support for FDM and mSLA printers. The releases page showed PrusaSlicer 2.9.8 as the latest release at the time of this review (10 December 2026).
+The official project README documents command-line use for automation and support for FDM and mSLA printers. The releases page showed **PrusaSlicer 2.9.8** as the latest release at the time of this review (10 December 2026). The prototype must query the installed binary's own help output and record the exact version used in every job.
 
 References:
 - [PrusaSlicer project README](https://github.com/prusa3d/PrusaSlicer)
