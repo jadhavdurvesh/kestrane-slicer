@@ -279,6 +279,8 @@ void ModelViewport::applyObjectTransform(const SceneObject &object)
 
     actor->SetUserTransform(transform);
     actor->SetVisibility(object.visible ? 1 : 0);
+    if (vtkWidget_ != nullptr && vtkWidget_->isValid())
+        renderWindow_->Render();
 }
 
 int ModelViewport::objectCount() const
@@ -390,7 +392,12 @@ QString ModelViewport::modelSummary() const
         return QString("%1 object(s) in scene").arg(scene_.count());
 
     double bounds[6]{};
-    selected->mesh->GetBounds(bounds);
+    auto actor = actors_.value(selectedObjectId_);
+    if (actor)
+        actor->GetBounds(bounds);
+    else
+        selected->mesh->GetBounds(bounds);
+
     return QString(
         "%1 object(s) in scene\\n%2 vertices\\n%3 triangles\\n"
         "Size: %4 × %5 × %6 %7"
