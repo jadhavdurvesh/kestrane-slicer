@@ -57,5 +57,4 @@ private:
     SceneDocument scene_;
     QHash<QString, vtkSmartPointer<vtkActor>> actors_;
     QString selectedObjectId_;
-    QString dimensionUnit_{"model units"};
 };
