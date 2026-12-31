@@ -31,61 +31,41 @@ Qt 6 application shell
                   nested components
 ```
 
-## Scene document
+## Scene and profile layers
 
-- `SceneDocument` owns the scene object collection and stable per-session object IDs.
-- Each object references imported mesh data and stores its name, visibility, display unit, unit-to-millimetre scale, origin offset and editable transform.
-- Duplicates share the original mesh through VTK reference counting but have independent transforms and visibility.
-- A 3MF build item becomes a selectable scene object. Nested components inside a build item are expanded into that item's mesh with component and build-item transforms applied.
-- 3MF coordinates and transforms are normalized to millimetres; STL units remain unresolved until the user selects a unit.
-- The viewport owns one VTK actor per scene object. UI operations update the scene document first and then synchronize the corresponding actor.
-- Scene-document tests exercise object creation, duplication, transform storage, unit metadata, rename, visibility and removal.
+- `SceneDocument` owns stable per-session object IDs, independent transforms, visibility and unit metadata.
+- Duplicates share imported mesh data but own independent instance state.
+- `ProfileCatalog` owns typed printer, filament and process profiles in a schema-versioned JSON file with atomic writes.
+- `BuildVolumeValidator` checks transformed object bounds against the current rectangular printer profile and rejects unresolved units.
 
-## Profile library
-
-- `ProfileCatalog` stores typed printer, filament and process profiles in a schema-versioned JSON document under Qt's `AppConfigLocation`.
-- Writes use `QSaveFile` for atomic replacement. An invalid or unsupported document is rejected without replacing the built-in in-memory profile set.
-- The active printer, filament and process profile IDs are stored in the same document and reloaded on startup.
-- The starter profile set is generic. It is a convenience for initial workspace setup, not a claim of validated settings for a specific printer or filament supplier.
-- Custom profile creation goes through the same field validation and persistence path as built-in profile selection.
-
-## Build-volume validation
-
-- `BuildVolumeValidator` accepts the current scene object collection and the selected rectangular printer profile.
-- It evaluates all eight corners of each object's local mesh bounds after non-destructive scale, rotation and translation, then converts the result to millimetres.
-- Bounds are checked against the centered X/Y bed dimensions and the Z build height.
-- Hidden objects are excluded from the fit check.
-- Objects with unresolved units are reported as `UnitsRequired`; STL units are never silently treated as millimetres.
-- This is a conservative bounding-box check. Irregular bed areas, exclusion zones, model-to-model collision and detailed mesh/bed intersection tests are future work.
-
-## Current viewport and import
-
-- `ModelViewport` owns the VTK render window, renderer, scene document, actors and reference build plate.
-- STL parsing is delegated to `vtkSTLReader`; Kestrane does not implement a second STL parser.
-- 3MF package parsing is delegated to lib3mf.
-- Model file parsing runs in a worker thread; scene mutation and VTK actor updates happen on the GUI thread.
-- Failed imports do not replace the existing scene.
-- An imported group is aligned to the reference plate while retaining its internal 3MF build-item placement.
-- The reference plate dimensions come from the selected printer profile. It remains a rectangular visual build area.
-
-## Planned application boundaries
+## Slicing boundary
 
 ```text
-Qt UI
- |
-Application services / job orchestration
- |------------------------|-----------------------|
-Project & profiles     Scene document        Slicing adapter
-                           |                       |
-                     Import adapters        Selected engine
-                     STL / 3MF              (future decision)
-                           |                       |
-                    VTK / lib3mf           Toolpaths / G-code
+MainWindow / job UI
+        |
+Slicing job coordinator
+        |
+Engine-specific adapter
+        |
+SlicingEngineRunner (QProcess)
+        |
+External engine executable
+        |
+G-code / sliced project / diagnostics
 ```
 
-## Slicing-engine decision
+- `SlicingEngineRunner` is engine-neutral. It launches the explicitly configured executable and argument vector with `QProcess`, not a shell.
+- It streams stdout and stderr line events, emits one completion result, checks the exit status and can verify an expected output file.
+- Cancellation requests graceful termination and then kills a process that does not stop.
+- The runner does not parse vendor-specific progress. Each engine adapter owns its progress protocol and argument mapping.
+- The runner does not decide the licence or install an engine. No engine source or binary is bundled in this milestone.
+- The application must not enable Slice until a real adapter passes Windows integration and output validation tests.
 
-OrcaSlicer and PrusaSlicer are candidates, not yet selected. The first integration should be evaluated as a separate process with structured inputs/outputs before considering in-process linking. This keeps the Qt UI isolated and makes engine upgrades or replacement less disruptive. AGPL-3.0 obligations must be reviewed before selecting or distributing an integrated engine.
+## Engine evaluation
+
+See [SLICING_ENGINE_EVALUATION.md](SLICING_ENGINE_EVALUATION.md). OrcaSlicer is the first external-process prototype candidate because the current CLI reference documents headless slicing actions and a named-pipe progress channel. PrusaSlicer remains an alternative with a documented automation CLI. CuraEngine remains a reference candidate with CLI and Arcus/Protobuf integration routes.
+
+All three projects currently report AGPL-3.0. Separate-process execution is an architecture boundary, not a legal conclusion that distribution obligations disappear. Engine selection and bundling require a deliberate legal/distribution review.
 
 ## Reliability rules
 
@@ -93,5 +73,7 @@ OrcaSlicer and PrusaSlicer are candidates, not yet selected. The first integrati
 2. Preserve source mesh data when editing instance transforms.
 3. Do not discard the previous scene when an import fails.
 4. Normalize 3MF units explicitly; never silently infer STL units.
-5. Keep large file parsing off the UI thread.
-6. Test scene lifecycle, transforms, profile persistence and fit validation.
+5. Keep large file parsing and external slicing off the UI thread.
+6. Never build commands through a shell string.
+7. Preserve process logs and verify exit status/output before a job succeeds.
+8. Test scene lifecycle, profile persistence, build-volume checks and process cancellation.

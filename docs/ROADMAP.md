@@ -42,7 +42,7 @@
 ## v0.5.0 — printer and print configuration foundations
 - [x] Typed printer, filament and process profile models
 - [x] Generic starter profiles
-- [x] Custom printer, filament and process profile creation
+- [x] Custom printer, filament and process profile creation, editing and deletion
 - [x] Versioned JSON profile library with atomic writes
 - [x] Persist active printer, filament and process profile selections
 - [x] Profile-driven reference build plate dimensions
@@ -50,15 +50,18 @@
 - [x] Transformed build-volume validation (X, Y and Z)
 - [x] Profile and build-volume regression tests
 - [ ] Windows CI build and CTest verification
-- [x] Profile editing/deletion UI and last-profile safeguards
-- [ ] Schema migration
-- [ ] Non-rectangular build volume support and real-world printer profile verification
+- [ ] Schema migration and non-rectangular build volumes
 
-## v0.6.0 — slicing foundation
-- [ ] Engine comparison and licence review
-- [ ] Slicing-engine adapter
-- [ ] Asynchronous jobs, cancellation and progress
-- [ ] Structured diagnostics and regression fixtures
+## v0.6.0 — slicing integration foundation
+- [x] Compare external engine candidates and record licence/CLI considerations
+- [x] Engine-neutral asynchronous process runner
+- [x] Capture stdout/stderr and validate exit code/output file
+- [x] Cancellation and fake-process regression tests
+- [ ] Legal/distribution model approval for selected engine
+- [ ] Pin and test a Windows engine release
+- [ ] Real engine adapter and printer/filament/process settings mapping
+- [ ] Progress protocol adapter and job diagnostics
+- [ ] End-to-end sample model G-code verification
 
 ## v0.7.0 — preview and export
 - [ ] Layer preview
