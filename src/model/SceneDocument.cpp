@@ -3,21 +3,28 @@
 #include <QUuid>
 #include <vtkPolyData.h>
 
+#include <cmath>
+
 QString SceneDocument::addObject(
     const QString &name,
     vtkPolyData *mesh,
     const SceneVector3 &originOffset,
-    const QString &dimensionUnit)
+    const QString &dimensionUnit,
+    double unitToMillimetres)
 {
     if (mesh == nullptr || mesh->GetNumberOfPoints() == 0 ||
         mesh->GetNumberOfPolys() == 0) {
         return {};
     }
 
+    if (!std::isfinite(unitToMillimetres) || unitToMillimetres < 0.0)
+        return {};
+
     SceneObject object;
     object.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     object.name = name.trimmed().isEmpty() ? QString("Object %1").arg(objects_.size() + 1) : name.trimmed();
     object.dimensionUnit = dimensionUnit;
+    object.unitToMillimetres = unitToMillimetres;
     object.mesh = mesh;
     object.originOffset = originOffset;
     objects_.push_back(object);
@@ -80,6 +87,27 @@ bool SceneDocument::setVisible(const QString &objectId, bool visible)
     for (SceneObject &object : objects_) {
         if (object.id == objectId) {
             object.visible = visible;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool SceneDocument::setUnits(
+    const QString &objectId,
+    const QString &unitName,
+    double unitToMillimetres)
+{
+    if (unitName.trimmed().isEmpty() ||
+        !std::isfinite(unitToMillimetres) ||
+        unitToMillimetres < 0.0) {
+        return false;
+    }
+
+    for (SceneObject &object : objects_) {
+        if (object.id == objectId) {
+            object.dimensionUnit = unitName;
+            object.unitToMillimetres = unitToMillimetres;
             return true;
         }
     }
