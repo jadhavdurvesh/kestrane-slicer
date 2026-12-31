@@ -19,7 +19,7 @@ int main(int argc, char *argv[])
     assert(app.arguments().size() >= 2);
 
     const QString fakeEngine = app.arguments().at(1);
-    QTemporaryDir temporaryDirectory(QDir::tempPath() + "/Kestrane Runner Test XXXX");
+    QTemporaryDir temporaryDirectory(QDir::tempPath() + "/Kestrane Runner Test XXXXXX");
     assert(temporaryDirectory.isValid());
 
     SlicingEngineRunner runner;
