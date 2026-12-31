@@ -1,4 +1,5 @@
 #include <QCoreApplication>
+#include <cstdio>
 #include <QFile>
 #include <QStringList>
 #include <QTextStream>
