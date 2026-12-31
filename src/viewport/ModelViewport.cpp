@@ -463,16 +463,22 @@ QString ModelViewport::modelSummary() const
     else
         selected->mesh->GetBounds(bounds);
 
+    // Actor bounds are in millimetres. Convert the displayed dimensions back
+    // to the selected source unit for STL files that the user explicitly scaled.
+    const double displayScale = selected->unitToMillimetres > 0.0
+        ? 1.0 / selected->unitToMillimetres
+        : 1.0;
+
     return QString(
-        "%1 object(s) in scene\n%2 vertices\n%3 triangles\n"
+        "%1 object(s) in scene\\n%2 vertices\\n%3 triangles\\n"
         "Size: %4 × %5 × %6 %7"
     )
         .arg(scene_.count())
         .arg(selected->mesh->GetNumberOfPoints())
         .arg(selected->mesh->GetNumberOfPolys())
-        .arg(bounds[1] - bounds[0], 0, 'f', 2)
-        .arg(bounds[3] - bounds[2], 0, 'f', 2)
-        .arg(bounds[5] - bounds[4], 0, 'f', 2)
+        .arg((bounds[1] - bounds[0]) * displayScale, 0, 'f', 2)
+        .arg((bounds[3] - bounds[2]) * displayScale, 0, 'f', 2)
+        .arg((bounds[5] - bounds[4]) * displayScale, 0, 'f', 2)
         .arg(selected->dimensionUnit);
 }
 
