@@ -265,7 +265,10 @@ QWidget *MainWindow::createInspector()
     auto addAxisInputs = [&](const QString &label, QDoubleSpinBox **inputs,
                              double minimum, double maximum, double step,
                              double initialValue) {
-        layout->addWidget(makeLabel(label, "Muted"));
+        auto *axisLabel = makeLabel(label, "Muted");
+        if (label.startsWith("POSITION"))
+            positionUnitsLabel_ = axisLabel;
+        layout->addWidget(axisLabel);
         auto *row = new QHBoxLayout;
         row->setSpacing(6);
         for (int axis = 0; axis < 3; ++axis) {
@@ -361,6 +364,67 @@ QWidget *MainWindow::createInspector()
     connectTransformInputs(rotationInputs_);
     connectTransformInputs(scaleInputs_);
 
+    connect(printerProfileCombo_, &QComboBox::currentTextChanged, this, [this]() {
+        if (updatingProfileControls_)
+            return;
+        if (!profileCatalog_.selectPrinter(printerProfileCombo_->currentData().toString())) {
+            statusBar()->showMessage("Could not save selected printer profile.", 5000);
+            return;
+        }
+        if (const PrinterProfile *profile = profileCatalog_.selectedPrinter()) {
+            modelViewport_->setBuildVolume(profile->bedWidthMm, profile->bedDepthMm);
+            printerDetailsLabel_->setText(
+                QString("%1 × %2 × %3 mm · %4 mm nozzle")
+                    .arg(profile->bedWidthMm, 0, 'f', 0)
+                    .arg(profile->bedDepthMm, 0, 'f', 0)
+                    .arg(profile->maxHeightMm, 0, 'f', 0)
+                    .arg(profile->nozzleDiameterMm, 0, 'f', 1)
+            );
+        }
+        refreshBuildVolumeStatus();
+    });
+
+    connect(filamentProfileCombo_, &QComboBox::currentTextChanged, this, [this]() {
+        if (updatingProfileControls_)
+            return;
+        if (!profileCatalog_.selectFilament(filamentProfileCombo_->currentData().toString())) {
+            statusBar()->showMessage("Could not save selected filament profile.", 5000);
+            return;
+        }
+        refreshProfileControls();
+    });
+
+    connect(processProfileCombo_, &QComboBox::currentTextChanged, this, [this]() {
+        if (updatingProfileControls_)
+            return;
+        if (!profileCatalog_.selectProcess(processProfileCombo_->currentData().toString())) {
+            statusBar()->showMessage("Could not save selected process profile.", 5000);
+            return;
+        }
+        refreshProfileControls();
+    });
+
+    connect(unitCombo_, &QComboBox::currentTextChanged, this, [this]() {
+        if (updatingTransformControls_)
+            return;
+        const QString objectId = modelViewport_->selectedObjectId();
+        if (objectId.isEmpty())
+            return;
+        const double factor = unitCombo_->currentData().toDouble();
+        const QString unitName = factor == 0.0
+            ? "Unspecified (STL)"
+            : (factor == 1.0 ? "mm" : factor == 10.0 ? "cm" : factor == 25.4 ? "in" : "m");
+        if (modelViewport_->setSelectedUnits(unitName, factor)) {
+            updateInspectorForSelection();
+            refreshBuildVolumeStatus();
+        }
+    });
+
+    connect(buildVolumeCheckButton_, &QPushButton::clicked, this, [this]() {
+        refreshBuildVolumeStatus(true);
+    });
+
+    refreshProfileControls();
     refreshSceneControls();
     return panel;
 }
