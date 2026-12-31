@@ -27,6 +27,7 @@ QString SceneDocument::addObject(
     object.dimensionUnit = dimensionUnit;
     object.unitToMillimetres = unitToMillimetres;
     object.unitChoiceRequired = unitChoiceRequired;
+    object.unitChoiceRequired = unitChoiceRequired;
     object.mesh = mesh;
     object.originOffset = originOffset;
     objects_.push_back(object);
@@ -98,7 +99,8 @@ bool SceneDocument::setVisible(const QString &objectId, bool visible)
 bool SceneDocument::setUnits(
     const QString &objectId,
     const QString &unitName,
-    double unitToMillimetres)
+    double unitToMillimetres,
+    bool unitChoiceRequired)
 {
     if (unitName.trimmed().isEmpty() ||
         !std::isfinite(unitToMillimetres) ||
