@@ -54,6 +54,8 @@ bool SlicingEngineRunner::start(
 
     request_ = request;
     request_.executablePath = executable.absoluteFilePath();
+    if (!request_.workingDirectory.isEmpty())
+        request_.workingDirectory = QFileInfo(request_.workingDirectory).absoluteFilePath();
     if (!request_.expectedOutputFile.isEmpty()) {
         QFileInfo outputInfo(request_.expectedOutputFile);
         if (outputInfo.isRelative()) {
