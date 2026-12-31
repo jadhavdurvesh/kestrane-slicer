@@ -1,5 +1,7 @@
 #include "ThreeMfImporter.h"
 
+#include "ImportedModel.h"
+
 #include <lib3mf_implicit.hpp>
 
 #include <vtkCellArray.h>
@@ -96,14 +98,14 @@ double unitScaleToMillimetres(Lib3MF::eModelUnit unit)
 }
 }
 
-vtkSmartPointer<vtkPolyData> ThreeMfImporter::load(
+QVector<ImportedModel> ThreeMfImporter::loadObjects(
     const QString &filePath,
     QString *errorMessage)
 {
-    auto fail = [errorMessage](const QString &message) -> vtkSmartPointer<vtkPolyData> {
+    auto fail = [errorMessage](const QString &message) -> QVector<ImportedModel> {
         if (errorMessage != nullptr)
             *errorMessage = message;
-        return vtkSmartPointer<vtkPolyData>{};
+        return {};
     };
 
     try {
@@ -114,131 +116,10 @@ vtkSmartPointer<vtkPolyData> ThreeMfImporter::load(
         reader->ReadFromFile(filePath.toUtf8().toStdString());
 
         const double unitScale = unitScaleToMillimetres(model->GetUnit());
-
-        vtkNew<vtkPoints> points;
-        points->SetDataTypeToDouble();
-        vtkNew<vtkCellArray> triangles;
-
-        std::unordered_set<Lib3MF_uint32> activeResourcePath;
-
-        std::function<bool(
-            Lib3MF::PObject,
-            const Transform3x4 &,
-            int
-        )> appendObject;
-
-        appendObject = [&](Lib3MF::PObject object,
-                           const Transform3x4 &parentTransform,
-                           int depth) -> bool {
-            if (!object) {
-                if (errorMessage != nullptr)
-                    *errorMessage = "A 3MF build item references a missing object.";
-                return false;
-            }
-
-            if (depth > 64) {
-                if (errorMessage != nullptr)
-                    *errorMessage = "The 3MF component hierarchy is too deeply nested.";
-                return false;
-            }
-
-            const Lib3MF_uint32 resourceId = object->GetResourceID();
-            if (!activeResourcePath.insert(resourceId).second) {
-                if (errorMessage != nullptr)
-                    *errorMessage = "The 3MF file contains a cyclic component reference.";
-                return false;
-            }
-
-            bool success = true;
-
-            if (object->IsMeshObject()) {
-                auto mesh = model->GetMeshObjectByID(resourceId);
-
-                std::vector<Lib3MF::sPosition> vertices;
-                std::vector<Lib3MF::sTriangle> meshTriangles;
-                mesh->GetVertices(vertices);
-                mesh->GetTriangleIndices(meshTriangles);
-
-                const vtkIdType firstPoint = points->GetNumberOfPoints();
-
-                for (const auto &vertex : vertices) {
-                    const auto position = transformPoint(
-                        parentTransform,
-                        vertex.m_Coordinates[0],
-                        vertex.m_Coordinates[1],
-                        vertex.m_Coordinates[2],
-                        unitScale
-                    );
-
-                    if (!std::isfinite(position[0]) ||
-                        !std::isfinite(position[1]) ||
-                        !std::isfinite(position[2])) {
-                        if (errorMessage != nullptr)
-                            *errorMessage = "The 3MF mesh contains non-finite vertex coordinates.";
-                        success = false;
-                        break;
-                    }
-
-                    points->InsertNextPoint(position.data());
-                }
-
-                if (success) {
-                    const auto vertexCount = static_cast<Lib3MF_uint64>(vertices.size());
-                    for (const auto &triangle : meshTriangles) {
-                        if (triangle.m_Indices[0] >= vertexCount ||
-                            triangle.m_Indices[1] >= vertexCount ||
-                            triangle.m_Indices[2] >= vertexCount) {
-                            if (errorMessage != nullptr)
-                                *errorMessage = "The 3MF mesh contains an out-of-range triangle index.";
-                            success = false;
-                            break;
-                        }
-
-                        const vtkIdType ids[3]{
-                            firstPoint + static_cast<vtkIdType>(triangle.m_Indices[0]),
-                            firstPoint + static_cast<vtkIdType>(triangle.m_Indices[1]),
-                            firstPoint + static_cast<vtkIdType>(triangle.m_Indices[2])
-                        };
-                        triangles->InsertNextCell(3, ids);
-                    }
-                }
-            }
-            else if (object->IsComponentsObject()) {
-                auto components = model->GetComponentsObjectByID(resourceId);
-
-                for (Lib3MF_uint32 index = 0;
-                     index < components->GetComponentCount();
-                     ++index) {
-                    auto component = components->GetComponent(index);
-                    Transform3x4 componentTransform = identityTransform();
-
-                    if (component->HasTransform())
-                        componentTransform = fromLib3mf(component->GetTransform());
-
-                    const Transform3x4 worldTransform =
-                        multiply(parentTransform, componentTransform);
-
-                    if (!appendObject(
-                            component->GetObjectResource(),
-                            worldTransform,
-                            depth + 1)) {
-                        success = false;
-                        break;
-                    }
-                }
-            }
-            else {
-                if (errorMessage != nullptr)
-                    *errorMessage = "This 3MF object type is not yet supported by the Kestrane viewport.";
-                success = false;
-            }
-
-            activeResourcePath.erase(resourceId);
-            return success;
-        };
+        QVector<ImportedModel> importedObjects;
 
         auto buildItems = model->GetBuildItems();
-        Lib3MF_uint64 importedInstances = 0;
+        Lib3MF_uint64 buildItemIndex = 0;
 
         while (buildItems->MoveNext()) {
             auto buildItem = buildItems->GetCurrent();
@@ -247,22 +128,155 @@ vtkSmartPointer<vtkPolyData> ThreeMfImporter::load(
             if (buildItem->HasObjectTransform())
                 buildTransform = fromLib3mf(buildItem->GetObjectTransform());
 
+            vtkNew<vtkPoints> points;
+            points->SetDataTypeToDouble();
+            vtkNew<vtkCellArray> triangles;
+
+            std::unordered_set<Lib3MF_uint32> activeResourcePath;
+
+            std::function<bool(
+                Lib3MF::PObject,
+                const Transform3x4 &,
+                int
+            )> appendObject;
+
+            appendObject = [&](Lib3MF::PObject object,
+                               const Transform3x4 &parentTransform,
+                               int depth) -> bool {
+                if (!object) {
+                    if (errorMessage != nullptr)
+                        *errorMessage = "A 3MF build item references a missing object.";
+                    return false;
+                }
+
+                if (depth > 64) {
+                    if (errorMessage != nullptr)
+                        *errorMessage = "The 3MF component hierarchy is too deeply nested.";
+                    return false;
+                }
+
+                const Lib3MF_uint32 resourceId = object->GetResourceID();
+                if (!activeResourcePath.insert(resourceId).second) {
+                    if (errorMessage != nullptr)
+                        *errorMessage = "The 3MF file contains a cyclic component reference.";
+                    return false;
+                }
+
+                bool success = true;
+
+                if (object->IsMeshObject()) {
+                    auto mesh = model->GetMeshObjectByID(resourceId);
+
+                    std::vector<Lib3MF::sPosition> vertices;
+                    std::vector<Lib3MF::sTriangle> meshTriangles;
+                    mesh->GetVertices(vertices);
+                    mesh->GetTriangleIndices(meshTriangles);
+
+                    const vtkIdType firstPoint = points->GetNumberOfPoints();
+
+                    for (const auto &vertex : vertices) {
+                        const auto position = transformPoint(
+                            parentTransform,
+                            vertex.m_Coordinates[0],
+                            vertex.m_Coordinates[1],
+                            vertex.m_Coordinates[2],
+                            unitScale
+                        );
+
+                        if (!std::isfinite(position[0]) ||
+                            !std::isfinite(position[1]) ||
+                            !std::isfinite(position[2])) {
+                            if (errorMessage != nullptr)
+                                *errorMessage = "The 3MF mesh contains non-finite vertex coordinates.";
+                            success = false;
+                            break;
+                        }
+
+                        points->InsertNextPoint(position.data());
+                    }
+
+                    if (success) {
+                        const auto vertexCount = static_cast<Lib3MF_uint64>(vertices.size());
+                        for (const auto &triangle : meshTriangles) {
+                            if (triangle.m_Indices[0] >= vertexCount ||
+                                triangle.m_Indices[1] >= vertexCount ||
+                                triangle.m_Indices[2] >= vertexCount) {
+                                if (errorMessage != nullptr)
+                                    *errorMessage = "The 3MF mesh contains an out-of-range triangle index.";
+                                success = false;
+                                break;
+                            }
+
+                            const vtkIdType ids[3]{
+                                firstPoint + static_cast<vtkIdType>(triangle.m_Indices[0]),
+                                firstPoint + static_cast<vtkIdType>(triangle.m_Indices[1]),
+                                firstPoint + static_cast<vtkIdType>(triangle.m_Indices[2])
+                            };
+                            triangles->InsertNextCell(3, ids);
+                        }
+                    }
+                }
+                else if (object->IsComponentsObject()) {
+                    auto components = model->GetComponentsObjectByID(resourceId);
+
+                    for (Lib3MF_uint32 index = 0;
+                         index < components->GetComponentCount();
+                         ++index) {
+                        auto component = components->GetComponent(index);
+                        Transform3x4 componentTransform = identityTransform();
+
+                        if (component->HasTransform())
+                            componentTransform = fromLib3mf(component->GetTransform());
+
+                        const Transform3x4 worldTransform =
+                            multiply(parentTransform, componentTransform);
+
+                        if (!appendObject(
+                                component->GetObjectResource(),
+                                worldTransform,
+                                depth + 1)) {
+                            success = false;
+                            break;
+                        }
+                    }
+                }
+                else {
+                    if (errorMessage != nullptr)
+                        *errorMessage = "This 3MF object type is not yet supported by the Kestrane viewport.";
+                    success = false;
+                }
+
+                activeResourcePath.erase(resourceId);
+                return success;
+            };
+
             if (!appendObject(buildItem->GetObjectResource(), buildTransform, 0))
-                return nullptr;
+                return {};
 
-            ++importedInstances;
+            if (points->GetNumberOfPoints() == 0 || triangles->GetNumberOfCells() == 0) {
+                if (errorMessage != nullptr)
+                    *errorMessage = QString("3MF build item %1 does not contain a triangle mesh.")
+                        .arg(buildItemIndex + 1);
+                return {};
+            }
+
+            auto mesh = vtkSmartPointer<vtkPolyData>::New();
+            mesh->SetPoints(points);
+            mesh->SetPolys(triangles);
+            mesh->BuildCells();
+
+            ImportedModel imported;
+            imported.name = QString("3MF object %1").arg(buildItemIndex + 1);
+            imported.mesh = mesh;
+            importedObjects.push_back(imported);
+
+            ++buildItemIndex;
         }
 
-        if (importedInstances == 0 || points->GetNumberOfPoints() == 0 ||
-            triangles->GetNumberOfCells() == 0) {
+        if (importedObjects.isEmpty())
             return fail("The 3MF file contains no printable triangle meshes in its build items.");
-        }
 
-        auto result = vtkSmartPointer<vtkPolyData>::New();
-        result->SetPoints(points);
-        result->SetPolys(triangles);
-        result->BuildCells();
-        return result;
+        return importedObjects;
     }
     catch (const std::exception &exception) {
         return fail(QString("The 3MF file could not be read: %1")
