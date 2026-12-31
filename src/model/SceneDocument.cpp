@@ -27,7 +27,6 @@ QString SceneDocument::addObject(
     object.dimensionUnit = dimensionUnit;
     object.unitToMillimetres = unitToMillimetres;
     object.unitChoiceRequired = unitChoiceRequired;
-    object.unitChoiceRequired = unitChoiceRequired;
     object.mesh = mesh;
     object.originOffset = originOffset;
     objects_.push_back(object);
