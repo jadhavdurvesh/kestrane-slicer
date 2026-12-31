@@ -229,7 +229,8 @@ bool ModelViewport::addImportedModels(
             model.mesh,
             originOffset,
             objectUnit,
-            model.unitToMillimetres
+            model.unitToMillimetres,
+            model.unitChoiceRequired
         );
         const SceneObject *object = scene_.find(id);
         if (object == nullptr) {
