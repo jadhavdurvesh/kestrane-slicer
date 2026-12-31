@@ -2,6 +2,8 @@
 
 #include "ImportedModel.h"
 
+#include <QFileInfo>
+
 #include <lib3mf_implicit.hpp>
 
 #include <vtkCellArray.h>
@@ -266,7 +268,7 @@ QVector<ImportedModel> ThreeMfImporter::loadObjects(
             mesh->BuildCells();
 
             ImportedModel imported;
-            imported.name = QString("3MF object %1").arg(buildItemIndex + 1);
+            imported.name = QString("%1 · Object %2").arg(QFileInfo(filePath).completeBaseName()).arg(buildItemIndex + 1);
             imported.mesh = mesh;
             importedObjects.push_back(imported);
 
