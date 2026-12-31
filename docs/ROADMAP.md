@@ -39,12 +39,19 @@
 - [ ] Windows CI build and test verification
 - [ ] Interactive application smoke test with multi-object STL/3MF fixtures
 
-## v0.5.0 — printer and print configuration
-- [ ] Printer profile data model and build-volume definitions
-- [ ] Filament profiles
-- [ ] Process profiles
-- [ ] Profile persistence and migration
-- [ ] Build-volume collision and out-of-bounds warnings
+## v0.5.0 — printer and print configuration foundations
+- [x] Typed printer, filament and process profile models
+- [x] Generic starter profiles
+- [x] Custom printer, filament and process profile creation
+- [x] Versioned JSON profile library with atomic writes
+- [x] Persist active printer, filament and process profile selections
+- [x] Profile-driven reference build plate dimensions
+- [x] Explicit STL unit selection, with no unit inference
+- [x] Transformed build-volume validation (X, Y and Z)
+- [x] Profile and build-volume regression tests
+- [ ] Windows CI build and CTest verification
+- [ ] Profile editing/deletion UI and schema migration
+- [ ] Non-rectangular build volume support and real-world printer profile verification
 
 ## v0.6.0 — slicing foundation
 - [ ] Engine comparison and licence review
