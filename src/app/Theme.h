@@ -23,6 +23,10 @@ inline constexpr auto stylesheet = R"(
         border: 1px solid #292D34;
         border-radius: 12px;
     }
+    QFrame#InspectorSeparator {
+        color: #343A43;
+        max-height: 1px;
+    }
     QLabel#Brand {
         font-size: 17pt;
         font-weight: 650;
@@ -38,10 +42,15 @@ inline constexpr auto stylesheet = R"(
         background: #292E36;
         border: 1px solid #383E48;
         border-radius: 7px;
-        padding: 8px 12px;
+        padding: 7px 9px;
     }
     QPushButton:hover { background: #343B45; }
     QPushButton:pressed { background: #242930; }
+    QPushButton:disabled {
+        color: #636A75;
+        background: #202329;
+        border-color: #2B3038;
+    }
     QPushButton#Primary {
         background: #E7E9ED;
         color: #17191D;
@@ -49,12 +58,20 @@ inline constexpr auto stylesheet = R"(
         font-weight: 600;
     }
     QPushButton#Primary:hover { background: #FFFFFF; }
-    QLineEdit, QComboBox, QSpinBox {
+    QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QListWidget {
         background: #15171B;
         border: 1px solid #353A43;
         border-radius: 6px;
-        padding: 7px;
+        padding: 6px;
         selection-background-color: #59677B;
+    }
+    QListWidget::item {
+        padding: 6px 5px;
+        border-radius: 4px;
+    }
+    QListWidget::item:selected {
+        background: #303B4A;
+        color: #FFFFFF;
     }
 )";
 }

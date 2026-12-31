@@ -1,17 +1,15 @@
 #pragma once
 
-#include <QString>
-#include <vtkSmartPointer.h>
+#include "ImportedModel.h"
 
-class vtkPolyData;
+#include <QVector>
 
-// Converts a 3MF package into a single world-space triangle mesh for the
-// current viewport. The importer follows build items and recursively expands
-// component objects, applying their transforms and converting model units to mm.
 class ThreeMfImporter final
 {
 public:
-    static vtkSmartPointer<vtkPolyData> load(
+    // Each 3MF build item becomes a separate mesh instance. Nested component
+    // transforms and the build-item transform are applied to that instance.
+    static QVector<ImportedModel> loadObjects(
         const QString &filePath,
         QString *errorMessage = nullptr
     );

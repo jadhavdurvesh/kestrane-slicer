@@ -1,18 +1,25 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "kestrane-slicer",
-  "version-string": "0.3.0",
+  "version-string": "0.4.0",
   "builtin-baseline": "2286dbe05feeedd2b5b9961eaec3479548343dc2",
   "dependencies": [
     {
       "name": "qtbase",
       "default-features": false,
-      "features": ["widgets", "opengl"]
+      "features": [
+        "widgets",
+        "opengl"
+      ]
     },
     {
       "name": "vtk",
       "default-features": false,
-      "features": ["qt", "opengl", "utf8"]
+      "features": [
+        "qt",
+        "opengl",
+        "utf8"
+      ]
     },
     "lib3mf"
   ]

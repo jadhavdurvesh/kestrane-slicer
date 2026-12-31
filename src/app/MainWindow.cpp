@@ -4,22 +4,30 @@
 #include "viewport/ModelViewport.h"
 
 #include <QAction>
+#include <QAbstractItemView>
 #include <QByteArray>
+#include <QDoubleSpinBox>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QKeySequence>
 #include <QLabel>
+#include <QListWidget>
+#include <QListWidgetItem>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QMetaObject>
 #include <QMimeData>
 #include <QPointer>
 #include <QPushButton>
 #include <QRunnable>
+#include <QSignalBlocker>
 #include <QStatusBar>
+#include <QStringList>
 #include <QThreadPool>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -57,14 +65,25 @@ bool isSupportedModelFile(const QString &path)
     return suffix.compare("stl", Qt::CaseInsensitive) == 0 ||
            suffix.compare("3mf", Qt::CaseInsensitive) == 0;
 }
+
+QDoubleSpinBox *makeNumberInput(double minimum, double maximum, double step)
+{
+    auto *input = new QDoubleSpinBox;
+    input->setRange(minimum, maximum);
+    input->setDecimals(2);
+    input->setSingleStep(step);
+    input->setKeyboardTracking(false);
+    input->setMinimumWidth(66);
+    return input;
+}
 }
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
     setWindowTitle("Kestrane Slicer");
-    resize(1440, 900);
-    setMinimumSize(1100, 700);
+    resize(1520, 940);
+    setMinimumSize(1180, 720);
     setAcceptDrops(true);
     setStyleSheet(QString::fromUtf8(Kestrane::Theme::stylesheet));
 
@@ -98,7 +117,7 @@ QWidget *MainWindow::createSidebar()
     layout->setSpacing(12);
 
     layout->addWidget(makeLabel("KESTRANE", "Brand"));
-    layout->addWidget(makeLabel("SLICER  ·  0.3.0", "Muted"));
+    layout->addWidget(makeLabel("SLICER  ·  0.4.0", "Muted"));
     layout->addSpacing(24);
     layout->addWidget(makeLabel("WORKSPACE", "Muted"));
     layout->addWidget(makeButton("  Prepare"));
@@ -127,14 +146,20 @@ QWidget *MainWindow::createViewport()
 
     auto *top = new QHBoxLayout;
     auto *heading = new QVBoxLayout;
-    heading->addWidget(makeLabel("Prepare your model", "SectionTitle"));
-    heading->addWidget(makeLabel("Inspect geometry before configuring a print.", "Muted"));
+    heading->addWidget(makeLabel("Prepare your models", "SectionTitle"));
+    heading->addWidget(makeLabel("Arrange independent objects before configuring a print.", "Muted"));
     top->addLayout(heading);
     top->addStretch();
 
     auto *openFileButton = makeButton("Open file");
     connect(openFileButton, &QPushButton::clicked, this, &MainWindow::openModelDialog);
     top->addWidget(openFileButton);
+
+    auto *fitButton = makeButton("Fit view");
+    connect(fitButton, &QPushButton::clicked, this, [this]() {
+        modelViewport_->fitToView();
+    });
+    top->addWidget(fitButton);
 
     auto *sliceButton = makeButton("Slice", true);
     sliceButton->setEnabled(false);
@@ -154,7 +179,7 @@ QWidget *MainWindow::createViewport()
     auto *status = new QHBoxLayout;
     status->addWidget(makeLabel("REFERENCE PLATE  ·  220 × 220 UNITS", "Muted"));
     status->addStretch();
-    modelStatusLabel_ = makeLabel("No model loaded", "Muted");
+    modelStatusLabel_ = makeLabel("No models loaded", "Muted");
     status->addWidget(modelStatusLabel_);
     layout->addLayout(status);
 
@@ -165,46 +190,150 @@ QWidget *MainWindow::createInspector()
 {
     auto *panel = new QFrame;
     panel->setObjectName("Inspector");
-    panel->setFixedWidth(270);
+    panel->setFixedWidth(326);
 
     auto *layout = new QVBoxLayout(panel);
-    layout->setContentsMargins(18, 24, 18, 18);
-    layout->setSpacing(14);
+    layout->setContentsMargins(16, 20, 16, 18);
+    layout->setSpacing(10);
 
     layout->addWidget(makeLabel("Print setup", "SectionTitle"));
-    layout->addWidget(makeLabel("PRINTER", "Muted"));
     auto *printerButton = makeButton("Select a printer  ▾");
     printerButton->setEnabled(false);
     layout->addWidget(printerButton);
 
-    layout->addWidget(makeLabel("FILAMENT", "Muted"));
     auto *filamentButton = makeButton("Select filament  ▾");
     filamentButton->setEnabled(false);
     layout->addWidget(filamentButton);
 
-    layout->addWidget(makeLabel("PROCESS", "Muted"));
     auto *processButton = makeButton("Standard quality  ▾");
     processButton->setEnabled(false);
     layout->addWidget(processButton);
 
-    layout->addSpacing(8);
-    layout->addWidget(makeLabel("MODEL", "SectionTitle"));
+    auto *separator = new QFrame;
+    separator->setFrameShape(QFrame::HLine);
+    separator->setObjectName("InspectorSeparator");
+    layout->addWidget(separator);
+
+    layout->addWidget(makeLabel("OBJECTS", "Muted"));
+    objectList_ = new QListWidget(panel);
+    objectList_->setMinimumHeight(130);
+    objectList_->setMaximumHeight(190);
+    objectList_->setSelectionMode(QAbstractItemView::SingleSelection);
+    layout->addWidget(objectList_);
+
+    auto *objectActionsTop = new QHBoxLayout;
+    duplicateButton_ = makeButton("Duplicate");
+    renameButton_ = makeButton("Rename");
+    objectActionsTop->addWidget(duplicateButton_);
+    objectActionsTop->addWidget(renameButton_);
+    layout->addLayout(objectActionsTop);
+
+    auto *objectActionsBottom = new QHBoxLayout;
+    visibilityButton_ = makeButton("Hide");
+    deleteButton_ = makeButton("Delete");
+    objectActionsBottom->addWidget(visibilityButton_);
+    objectActionsBottom->addWidget(deleteButton_);
+    layout->addLayout(objectActionsBottom);
+
+    auto *transformSeparator = new QFrame;
+    transformSeparator->setFrameShape(QFrame::HLine);
+    transformSeparator->setObjectName("InspectorSeparator");
+    layout->addWidget(transformSeparator);
+
+    layout->addWidget(makeLabel("TRANSFORM", "Muted"));
+
+    const QStringList axisNames{"X", "Y", "Z"};
+    auto addAxisInputs = [&](const QString &label, QDoubleSpinBox **inputs,
+                             double minimum, double maximum, double step,
+                             double initialValue) {
+        layout->addWidget(makeLabel(label, "Muted"));
+        auto *row = new QHBoxLayout;
+        row->setSpacing(6);
+        for (int axis = 0; axis < 3; ++axis) {
+            row->addWidget(makeLabel(axisNames[axis], "Muted"));
+            inputs[axis] = makeNumberInput(minimum, maximum, step);
+            inputs[axis]->setValue(initialValue);
+            row->addWidget(inputs[axis], 1);
+        }
+        layout->addLayout(row);
+    };
+
+    addAxisInputs("POSITION  ·  imported units", positionInputs_, -100000.0, 100000.0, 1.0, 0.0);
+    addAxisInputs("ROTATION  ·  degrees", rotationInputs_, -36000.0, 36000.0, 5.0, 0.0);
+    addAxisInputs("SCALE", scaleInputs_, 0.001, 1000.0, 0.1, 1.0);
+
+    layout->addWidget(makeLabel("MODEL DETAILS", "Muted"));
     modelNameLabel_ = makeLabel("No model selected");
     modelNameLabel_->setWordWrap(true);
     layout->addWidget(modelNameLabel_);
 
-    modelStatsLabel_ = makeLabel("Import an STL or 3MF mesh to inspect its geometry.");
+    modelStatsLabel_ = makeLabel("Import an STL or 3MF mesh to begin.");
     modelStatsLabel_->setObjectName("Muted");
     modelStatsLabel_->setWordWrap(true);
     layout->addWidget(modelStatsLabel_);
 
     layout->addStretch();
 
-    auto *note = makeLabel("STL and 3MF mesh import are available. Slicing and advanced material data are still in development.");
+    auto *note = makeLabel("3MF build items are separate objects. Transforms affect each instance without rewriting its mesh. Slicing is not yet enabled.");
     note->setObjectName("Muted");
     note->setWordWrap(true);
     layout->addWidget(note);
 
+    connect(objectList_, &QListWidget::currentItemChanged, this,
+            [this](QListWidgetItem *current, QListWidgetItem *) {
+        if (current == nullptr)
+            return;
+        const QString objectId = current->data(Qt::UserRole).toString();
+        modelViewport_->selectObject(objectId);
+        updateInspectorForSelection();
+    });
+
+    connect(duplicateButton_, &QPushButton::clicked, this, [this]() {
+        if (modelViewport_->duplicateSelectedObject().isEmpty())
+            return;
+        refreshSceneControls();
+    });
+
+    connect(renameButton_, &QPushButton::clicked, this, [this]() {
+        const SceneObject *object = modelViewport_->findObject(modelViewport_->selectedObjectId());
+        if (object == nullptr)
+            return;
+        bool accepted = false;
+        const QString name = QInputDialog::getText(
+            this, "Rename object", "Object name:",
+            QLineEdit::Normal, object->name, &accepted
+        );
+        if (accepted && modelViewport_->renameSelectedObject(name))
+            refreshSceneControls();
+    });
+
+    connect(visibilityButton_, &QPushButton::clicked, this, [this]() {
+        const SceneObject *object = modelViewport_->findObject(modelViewport_->selectedObjectId());
+        if (object == nullptr)
+            return;
+        modelViewport_->setSelectedObjectVisible(!object->visible);
+        refreshSceneControls();
+    });
+
+    connect(deleteButton_, &QPushButton::clicked, this, [this]() {
+        if (modelViewport_->deleteSelectedObject())
+            refreshSceneControls();
+    });
+
+    auto connectTransformInputs = [this](QDoubleSpinBox **inputs) {
+        for (int axis = 0; axis < 3; ++axis) {
+            connect(inputs[axis], &QDoubleSpinBox::valueChanged,
+                    this, [this](double) {
+                if (!updatingTransformControls_)
+                    applySelectedTransformFromControls();
+            });
+        }
+    };
+    connectTransformInputs(positionInputs_);
+    connectTransformInputs(rotationInputs_);
+    connectTransformInputs(scaleInputs_);
+
+    refreshSceneControls();
     return panel;
 }
 
@@ -241,16 +370,16 @@ bool MainWindow::loadModel(const QString &filePath)
     QPointer<MainWindow> guardedWindow(this);
 
     // File parsing and mesh construction run away from the GUI thread. The
-    // viewport is updated later on the GUI thread after the mesh is validated.
+    // scene is modified only on the GUI thread after the complete import succeeds.
     QThreadPool::globalInstance()->start(QRunnable::create(
         [guardedWindow, filePath, is3mf]() {
-            vtkSmartPointer<vtkPolyData> mesh;
-            QString dimensionUnit = is3mf ? "mm" : "model units";
+            QVector<ImportedModel> models;
+            const QString dimensionUnit = is3mf ? "mm" : "model units";
             QString errorMessage;
 
             try {
                 if (is3mf) {
-                    mesh = ThreeMfImporter::load(filePath, &errorMessage);
+                    models = ThreeMfImporter::loadObjects(filePath, &errorMessage);
                 } else {
                     const QByteArray utf8Path = filePath.toUtf8();
                     vtkNew<vtkSTLReader> reader;
@@ -258,8 +387,13 @@ bool MainWindow::loadModel(const QString &filePath)
                     reader->MergingOn();
                     reader->Update();
 
-                    mesh = vtkSmartPointer<vtkPolyData>::New();
+                    auto mesh = vtkSmartPointer<vtkPolyData>::New();
                     mesh->DeepCopy(reader->GetOutput());
+
+                    ImportedModel imported;
+                    imported.name = QFileInfo(filePath).completeBaseName();
+                    imported.mesh = mesh;
+                    models.push_back(imported);
                 }
             } catch (const std::exception &exception) {
                 errorMessage = QString("The model could not be imported: %1")
@@ -273,9 +407,9 @@ bool MainWindow::loadModel(const QString &filePath)
 
             QMetaObject::invokeMethod(
                 guardedWindow.data(),
-                [guardedWindow, filePath, mesh, dimensionUnit, errorMessage]() {
+                [guardedWindow, filePath, models, dimensionUnit, errorMessage]() {
                     if (guardedWindow)
-                        guardedWindow->finishModelLoad(filePath, mesh.GetPointer(), dimensionUnit, errorMessage);
+                        guardedWindow->finishModelLoad(filePath, models, dimensionUnit, errorMessage);
                 },
                 Qt::QueuedConnection
             );
@@ -287,33 +421,149 @@ bool MainWindow::loadModel(const QString &filePath)
 
 void MainWindow::finishModelLoad(
     const QString &filePath,
-    vtkPolyData *mesh,
+    const QVector<ImportedModel> &models,
     const QString &dimensionUnit,
     const QString &importError)
 {
     modelImportInProgress_ = false;
 
-    QString errorMessage = importError;
-    if (mesh == nullptr && errorMessage.isEmpty())
-        errorMessage = "The file did not contain a readable triangle mesh.";
-
-    if (mesh == nullptr) {
-        QMessageBox::warning(this, "Could not open model", errorMessage);
+    if (models.isEmpty()) {
+        const QString message = importError.isEmpty()
+            ? "The file did not contain a readable triangle mesh."
+            : importError;
+        QMessageBox::warning(this, "Could not open model", message);
         statusBar()->showMessage("Model import failed", 5000);
         return;
     }
 
-    if (!modelViewport_->displayImportedModel(mesh, dimensionUnit, &errorMessage)) {
+    QString errorMessage;
+    if (!modelViewport_->addImportedModels(models, dimensionUnit, &errorMessage)) {
         QMessageBox::warning(this, "Could not open model", errorMessage);
         statusBar()->showMessage("Model import failed", 5000);
         return;
     }
 
     const QFileInfo fileInfo(filePath);
-    modelNameLabel_->setText(fileInfo.fileName());
-    modelStatsLabel_->setText(modelViewport_->modelSummary());
-    modelStatusLabel_->setText(fileInfo.fileName());
-    statusBar()->showMessage(QString("Loaded %1").arg(fileInfo.fileName()), 5000);
+    refreshSceneControls();
+    modelStatusLabel_->setText(QString("%1 object(s)").arg(modelViewport_->objectCount()));
+    statusBar()->showMessage(
+        QString("Imported %1 · %2 object(s)")
+            .arg(fileInfo.fileName())
+            .arg(models.size()),
+        6000
+    );
+}
+
+void MainWindow::refreshSceneControls()
+{
+    const QSignalBlocker blocker(objectList_);
+    objectList_->clear();
+
+    const QString selectedId = modelViewport_->selectedObjectId();
+    int selectedRow = -1;
+    int row = 0;
+
+    for (const SceneObject &object : modelViewport_->sceneObjects()) {
+        auto *item = new QListWidgetItem(
+            object.visible ? object.name : object.name + "  ·  Hidden",
+            objectList_
+        );
+        item->setData(Qt::UserRole, object.id);
+        if (object.id == selectedId)
+            selectedRow = row;
+        ++row;
+    }
+
+    if (selectedRow >= 0)
+        objectList_->setCurrentRow(selectedRow);
+
+    updateInspectorForSelection();
+    modelStatusLabel_->setText(
+        modelViewport_->objectCount() == 0
+            ? "No models loaded"
+            : QString("%1 object(s)").arg(modelViewport_->objectCount())
+    );
+}
+
+void MainWindow::updateInspectorForSelection()
+{
+    const SceneObject *object = modelViewport_->findObject(modelViewport_->selectedObjectId());
+    const bool hasSelection = object != nullptr;
+
+    duplicateButton_->setEnabled(hasSelection);
+    renameButton_->setEnabled(hasSelection);
+    visibilityButton_->setEnabled(hasSelection);
+    deleteButton_->setEnabled(hasSelection);
+
+    updatingTransformControls_ = true;
+    if (object != nullptr) {
+        modelNameLabel_->setText(object->name);
+        modelStatsLabel_->setText(modelViewport_->modelSummary());
+        visibilityButton_->setText(object->visible ? "Hide" : "Show");
+
+        const double positionValues[3]{
+            object->transform.position.x,
+            object->transform.position.y,
+            object->transform.position.z
+        };
+        const double rotationValues[3]{
+            object->transform.rotation.x,
+            object->transform.rotation.y,
+            object->transform.rotation.z
+        };
+        const double scaleValues[3]{
+            object->transform.scale.x,
+            object->transform.scale.y,
+            object->transform.scale.z
+        };
+
+        for (int axis = 0; axis < 3; ++axis) {
+            const QSignalBlocker pBlock(positionInputs_[axis]);
+            const QSignalBlocker rBlock(rotationInputs_[axis]);
+            const QSignalBlocker sBlock(scaleInputs_[axis]);
+            positionInputs_[axis]->setValue(positionValues[axis]);
+            rotationInputs_[axis]->setValue(rotationValues[axis]);
+            scaleInputs_[axis]->setValue(scaleValues[axis]);
+            positionInputs_[axis]->setEnabled(true);
+            rotationInputs_[axis]->setEnabled(true);
+            scaleInputs_[axis]->setEnabled(true);
+        }
+    } else {
+        modelNameLabel_->setText("No model selected");
+        modelStatsLabel_->setText("Import an STL or 3MF mesh to begin.");
+        for (int axis = 0; axis < 3; ++axis) {
+            positionInputs_[axis]->setEnabled(false);
+            rotationInputs_[axis]->setEnabled(false);
+            scaleInputs_[axis]->setEnabled(false);
+        }
+    }
+    updatingTransformControls_ = false;
+}
+
+void MainWindow::applySelectedTransformFromControls()
+{
+    if (modelViewport_->selectedObjectId().isEmpty())
+        return;
+
+    SceneTransform transform;
+    transform.position = {
+        positionInputs_[0]->value(),
+        positionInputs_[1]->value(),
+        positionInputs_[2]->value()
+    };
+    transform.rotation = {
+        rotationInputs_[0]->value(),
+        rotationInputs_[1]->value(),
+        rotationInputs_[2]->value()
+    };
+    transform.scale = {
+        scaleInputs_[0]->value(),
+        scaleInputs_[1]->value(),
+        scaleInputs_[2]->value()
+    };
+
+    if (modelViewport_->setSelectedTransform(transform))
+        modelStatsLabel_->setText(modelViewport_->modelSummary());
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent *event)

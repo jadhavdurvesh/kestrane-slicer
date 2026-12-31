@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(KestraneSlicer VERSION 0.3.0 LANGUAGES CXX)
+project(KestraneSlicer VERSION 0.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -7,6 +7,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
+
+include(CTest)
 
 find_package(Qt6 CONFIG REQUIRED COMPONENTS Widgets OpenGLWidgets)
 
@@ -30,8 +32,11 @@ qt_add_executable(KestraneSlicer
     src/app/Theme.h
     src/viewport/ModelViewport.cpp
     src/viewport/ModelViewport.h
+    src/import/ImportedModel.h
     src/import/ThreeMfImporter.cpp
     src/import/ThreeMfImporter.h
+    src/model/SceneDocument.cpp
+    src/model/SceneDocument.h
 )
 
 target_include_directories(KestraneSlicer PRIVATE src)
@@ -63,9 +68,32 @@ vtk_module_autoinit(
         VTK::RenderingOpenGL2
 )
 
+if(BUILD_TESTING)
+    add_executable(SceneDocumentTests
+        tests/SceneDocumentTests.cpp
+        src/model/SceneDocument.cpp
+        src/model/SceneDocument.h
+    )
+    target_include_directories(SceneDocumentTests PRIVATE src)
+    target_link_libraries(SceneDocumentTests PRIVATE
+        Qt6::Core
+        VTK::CommonCore
+        VTK::CommonDataModel
+    )
+    add_test(NAME SceneDocumentTests COMMAND SceneDocumentTests)
+
+    if(WIN32)
+        add_custom_command(TARGET SceneDocumentTests POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy
+                $<TARGET_RUNTIME_DLLS:SceneDocumentTests>
+                $<TARGET_FILE_DIR:SceneDocumentTests>
+            COMMAND_EXPAND_LISTS
+            COMMENT "Copying scene test runtime DLL dependencies"
+        )
+    endif()
+endif()
+
 if(WIN32)
-    # Keep runtime dependencies beside the executable for local smoke testing
-    # and the CI artifact. Qt platform plugins are handled by packaging later.
     add_custom_command(TARGET KestraneSlicer POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy
             $<TARGET_RUNTIME_DLLS:KestraneSlicer>
@@ -77,8 +105,14 @@ endif()
 
 if(MSVC)
     target_compile_options(KestraneSlicer PRIVATE /W4 /permissive-)
+    if(TARGET SceneDocumentTests)
+        target_compile_options(SceneDocumentTests PRIVATE /W4 /permissive-)
+    endif()
 else()
     target_compile_options(KestraneSlicer PRIVATE -Wall -Wextra -Wpedantic)
+    if(TARGET SceneDocumentTests)
+        target_compile_options(SceneDocumentTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
 endif()
 
 install(TARGETS KestraneSlicer RUNTIME DESTINATION bin)
