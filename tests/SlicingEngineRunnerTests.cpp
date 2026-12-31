@@ -67,6 +67,14 @@ int main(int argc, char *argv[])
     assert(QFileInfo(outputPath).size() > 0);
     assert(outputLines.contains("PROGRESS:100"));
 
+    SlicingProcessRequest staleOutputRequest;
+    staleOutputRequest.executablePath = fakeEngine;
+    staleOutputRequest.workingDirectory = temporaryDirectory.path();
+    staleOutputRequest.expectedOutputFile = outputPath;
+    QString staleOutputError;
+    assert(!runner.start(staleOutputRequest, &staleOutputError));
+    assert(staleOutputError.contains("already exists"));
+
     SlicingProcessResult failure = run({"--fail"}, {});
     assert(!failure.success);
     assert(!failure.cancelled);
