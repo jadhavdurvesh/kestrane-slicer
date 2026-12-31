@@ -187,7 +187,31 @@ bool ModelViewport::addImportedModels(
     }
 
     SceneVector3 originOffset{};
-    if (scene_.isEmpty()) {
+    bool incomingUnitsComparable = true;
+    double incomingUnitScale = models.first().unitToMillimetres;
+    if (incomingUnitScale <= 0.0)
+        incomingUnitsComparable = false;
+    for (const ImportedModel &model : models) {
+        if (model.unitToMillimetres <= 0.0 ||
+            std::abs(model.unitToMillimetres - incomingUnitScale) > 0.0001) {
+            incomingUnitsComparable = false;
+            break;
+        }
+    }
+
+    bool existingUnitsComparable = !scene_.isEmpty();
+    for (const SceneObject &object : scene_.objects()) {
+        if (object.unitToMillimetres <= 0.0 ||
+            std::abs(object.unitToMillimetres - incomingUnitScale) > 0.0001) {
+            existingUnitsComparable = false;
+            break;
+        }
+    }
+
+    if (scene_.isEmpty() || !incomingUnitsComparable || !existingUnitsComparable) {
+        // Do not mix unresolved or differently scaled model coordinates when
+        // arranging imports. Their own geometry is centred; the user can place
+        // them after choosing units in the inspector.
         originOffset.x = -(incomingBounds[0] + incomingBounds[1]) * 0.5;
         originOffset.y = -(incomingBounds[2] + incomingBounds[3]) * 0.5;
         originOffset.z = -incomingBounds[4];
@@ -217,8 +241,9 @@ bool ModelViewport::addImportedModels(
 
         const double existingCenterY = (existingBounds[2] + existingBounds[3]) * 0.5;
         const double incomingCenterY = (incomingBounds[2] + incomingBounds[3]) * 0.5;
-        originOffset.x = existingBounds[1] + 20.0 - incomingBounds[0];
-        originOffset.y = existingCenterY - incomingCenterY;
+        const double inverseUnitScale = 1.0 / incomingUnitScale;
+        originOffset.x = existingBounds[1] * inverseUnitScale + 20.0 * inverseUnitScale - incomingBounds[0];
+        originOffset.y = existingCenterY * inverseUnitScale - incomingCenterY;
         originOffset.z = -incomingBounds[4];
     }
 
