@@ -273,12 +273,6 @@ void ModelViewport::applyObjectTransform(const SceneObject &object)
     if (!actor)
         return;
 
-    double bounds[6]{};
-    object.mesh->GetBounds(bounds);
-    const double pivotX = (bounds[0] + bounds[1]) * 0.5;
-    const double pivotY = (bounds[2] + bounds[3]) * 0.5;
-    const double pivotZ = (bounds[4] + bounds[5]) * 0.5;
-
     const double unitScale = object.unitToMillimetres > 0.0
         ? object.unitToMillimetres
         : 1.0;
