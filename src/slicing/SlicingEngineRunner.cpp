@@ -1,5 +1,6 @@
 #include "SlicingEngineRunner.h"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QTimer>
 
@@ -52,6 +53,17 @@ bool SlicingEngineRunner::start(
     }
 
     request_ = request;
+    request_.executablePath = executable.absoluteFilePath();
+    if (!request_.expectedOutputFile.isEmpty()) {
+        QFileInfo outputInfo(request_.expectedOutputFile);
+        if (outputInfo.isRelative()) {
+            const QString baseDirectory = request_.workingDirectory.isEmpty()
+                ? QDir::currentPath()
+                : request_.workingDirectory;
+            request_.expectedOutputFile = QDir(baseDirectory).absoluteFilePath(request_.expectedOutputFile);
+        }
+    }
+
     standardOutputBuffer_.clear();
     standardErrorBuffer_.clear();
     cancellationRequested_ = false;
