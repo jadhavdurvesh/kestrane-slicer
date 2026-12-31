@@ -97,8 +97,7 @@ bool SceneDocument::setVisible(const QString &objectId, bool visible)
 bool SceneDocument::setUnits(
     const QString &objectId,
     const QString &unitName,
-    double unitToMillimetres,
-    bool unitChoiceRequired)
+    double unitToMillimetres)
 {
     if (unitName.trimmed().isEmpty() ||
         !std::isfinite(unitToMillimetres) ||
