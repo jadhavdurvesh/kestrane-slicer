@@ -1,7 +1,5 @@
 #include "ModelViewport.h"
-#include "import/ThreeMfImporter.h"
 
-#include <QByteArray>
 #include <QLabel>
 #include <QStackedLayout>
 #include <QVTKOpenGLNativeWidget.h>
@@ -19,7 +17,6 @@
 #include <vtkProperty.h>
 #include <vtkRenderer.h>
 #include <vtkRenderWindowInteractor.h>
-#include <vtkSTLReader.h>
 #include <vtkTransform.h>
 
 #include <cmath>
@@ -42,7 +39,7 @@ ModelViewport::ModelViewport(QWidget *parent)
     stack->addWidget(vtkWidget_);
 
     emptyState_ = new QLabel(
-        "◇\n\nYour build plate is waiting\n\nDrop an STL file here, or choose Open file.",
+        "◇\n\nYour build plate is waiting\n\nDrop an STL or 3MF file here, or choose Open file.",
         this
     );
     emptyState_->setAlignment(Qt::AlignCenter);
@@ -136,25 +133,12 @@ void ModelViewport::createReferenceBuildPlate()
     renderer_->AddActor(gridActor);
 }
 
-bool ModelViewport::loadStlFile(const QString &filePath, QString *errorMessage)
+bool ModelViewport::displayImportedModel(
+    vtkPolyData *data,
+    const QString &dimensionUnit,
+    QString *errorMessage)
 {
-    const QByteArray utf8Path = filePath.toUtf8();
-
-    vtkNew<vtkSTLReader> reader;
-    reader->SetFileName(utf8Path.constData());
-    reader->MergingOn();
-    reader->Update();
-
-    return displayModel(reader->GetOutput(), "model units", errorMessage);
-}
-
-bool ModelViewport::load3mfFile(const QString &filePath, QString *errorMessage)
-{
-    auto mesh = ThreeMfImporter::load(filePath, errorMessage);
-    if (!mesh)
-        return false;
-
-    return displayModel(mesh.GetPointer(), "mm", errorMessage);
+    return displayModel(data, dimensionUnit, errorMessage);
 }
 
 bool ModelViewport::displayModel(
@@ -179,6 +163,8 @@ bool ModelViewport::displayModel(
         }
     }
 
+    // Deep-copy only after validation, so a failed import never replaces the
+    // last valid model already displayed in the viewport.
     modelData_->DeepCopy(output);
     modelMapper_->SetInputData(modelData_);
 
