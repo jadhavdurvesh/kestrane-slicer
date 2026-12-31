@@ -34,13 +34,14 @@ int main()
     assert(document.addObject("Invalid", nullptr).isEmpty());
 
     const SceneVector3 origin{12.0, -5.0, 0.0};
-    const QString originalId = document.addObject("Bracket", mesh, origin);
+    const QString originalId = document.addObject("Bracket", mesh, origin, "mm");
     assert(!originalId.isEmpty());
     assert(document.count() == 1);
 
     const SceneObject *original = document.find(originalId);
     assert(original != nullptr);
     assert(original->name == "Bracket");
+    assert(original->dimensionUnit == "mm");
     assert(original->mesh.GetPointer() == mesh.GetPointer());
     assert(std::abs(original->originOffset.x - 12.0) < 1e-9);
 
@@ -61,6 +62,7 @@ int main()
     assert(std::abs(copy->transform.position.x - 13.0) < 1e-9);
     assert(std::abs(copy->transform.rotation.z - 45.0) < 1e-9);
     assert(std::abs(copy->transform.scale.x - 2.0) < 1e-9);
+    assert(std::abs(document.find(originalId)->transform.position.x - 3.0) < 1e-9);
 
     assert(document.renameObject(copyId, "Bracket duplicate"));
     assert(document.find(copyId)->name == "Bracket duplicate");
@@ -69,6 +71,7 @@ int main()
     assert(document.setVisible(copyId, false));
     assert(!document.find(copyId)->visible);
     assert(document.find(originalId)->visible);
+    assert(document.find(copyId)->dimensionUnit == "mm");
 
     assert(!document.removeObject("missing"));
     assert(document.removeObject(copyId));
