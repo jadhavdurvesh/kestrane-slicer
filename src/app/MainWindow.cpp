@@ -29,6 +29,7 @@
 #include <QRunnable>
 #include <QSignalBlocker>
 #include <QStatusBar>
+#include <QUuid>
 #include <QStringList>
 #include <QThreadPool>
 #include <QUrl>
@@ -209,21 +210,39 @@ QWidget *MainWindow::createInspector()
     layout->addWidget(makeLabel("PRINT SETUP", "SectionTitle"));
     layout->addWidget(makeLabel("PRINTER", "Muted"));
     printerProfileCombo_ = new QComboBox(panel);
-    layout->addWidget(printerProfileCombo_);
+    auto *printerProfileRow = new QHBoxLayout;
+    addPrinterProfileButton_ = makeButton("+");
+    addPrinterProfileButton_->setToolTip("Add a custom printer profile");
+    addPrinterProfileButton_->setFixedWidth(36);
+    printerProfileRow->addWidget(printerProfileCombo_, 1);
+    printerProfileRow->addWidget(addPrinterProfileButton_);
+    layout->addLayout(printerProfileRow);
     printerDetailsLabel_ = makeLabel("", "Muted");
     printerDetailsLabel_->setWordWrap(true);
     layout->addWidget(printerDetailsLabel_);
 
     layout->addWidget(makeLabel("FILAMENT", "Muted"));
     filamentProfileCombo_ = new QComboBox(panel);
-    layout->addWidget(filamentProfileCombo_);
+    auto *filamentProfileRow = new QHBoxLayout;
+    addFilamentProfileButton_ = makeButton("+");
+    addFilamentProfileButton_->setToolTip("Add a custom filament profile");
+    addFilamentProfileButton_->setFixedWidth(36);
+    filamentProfileRow->addWidget(filamentProfileCombo_, 1);
+    filamentProfileRow->addWidget(addFilamentProfileButton_);
+    layout->addLayout(filamentProfileRow);
     filamentDetailsLabel_ = makeLabel("", "Muted");
     filamentDetailsLabel_->setWordWrap(true);
     layout->addWidget(filamentDetailsLabel_);
 
     layout->addWidget(makeLabel("PROCESS", "Muted"));
     processProfileCombo_ = new QComboBox(panel);
-    layout->addWidget(processProfileCombo_);
+    auto *processProfileRow = new QHBoxLayout;
+    addProcessProfileButton_ = makeButton("+");
+    addProcessProfileButton_->setToolTip("Add a custom process profile");
+    addProcessProfileButton_->setFixedWidth(36);
+    processProfileRow->addWidget(processProfileCombo_, 1);
+    processProfileRow->addWidget(addProcessProfileButton_);
+    layout->addLayout(processProfileRow);
     processDetailsLabel_ = makeLabel("", "Muted");
     processDetailsLabel_->setWordWrap(true);
     layout->addWidget(processDetailsLabel_);
@@ -428,6 +447,139 @@ QWidget *MainWindow::createInspector()
 
     connect(buildVolumeCheckButton_, &QPushButton::clicked, this, [this]() {
         refreshBuildVolumeStatus(true);
+    });
+
+    connect(addPrinterProfileButton_, &QPushButton::clicked, this, [this]() {
+        bool accepted = false;
+        const QString name = QInputDialog::getText(
+            this, "New printer profile", "Profile name:",
+            QLineEdit::Normal, "Custom FDM printer", &accepted
+        );
+        if (!accepted || name.trimmed().isEmpty())
+            return;
+
+        const double width = QInputDialog::getDouble(
+            this, "Build volume", "Bed width (mm):", 220.0, 10.0, 5000.0, 1, &accepted
+        );
+        if (!accepted) return;
+        const double depth = QInputDialog::getDouble(
+            this, "Build volume", "Bed depth (mm):", 220.0, 10.0, 5000.0, 1, &accepted
+        );
+        if (!accepted) return;
+        const double height = QInputDialog::getDouble(
+            this, "Build volume", "Maximum height (mm):", 250.0, 10.0, 5000.0, 1, &accepted
+        );
+        if (!accepted) return;
+        const double nozzle = QInputDialog::getDouble(
+            this, "Nozzle", "Nozzle diameter (mm):", 0.4, 0.1, 5.0, 2, &accepted
+        );
+        if (!accepted) return;
+
+        PrinterProfile profile;
+        profile.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        profile.name = name.trimmed();
+        profile.manufacturer = "Custom";
+        profile.bedWidthMm = width;
+        profile.bedDepthMm = depth;
+        profile.maxHeightMm = height;
+        profile.nozzleDiameterMm = nozzle;
+        if (!profileCatalog_.upsertPrinter(profile) || !profileCatalog_.selectPrinter(profile.id)) {
+            QMessageBox::warning(this, "Profile not saved", "Kestrane could not save the custom printer profile.");
+            return;
+        }
+        refreshProfileControls();
+        modelViewport_->setBuildVolume(width, depth);
+        refreshBuildVolumeStatus();
+    });
+
+    connect(addFilamentProfileButton_, &QPushButton::clicked, this, [this]() {
+        bool accepted = false;
+        const QString name = QInputDialog::getText(
+            this, "New filament profile", "Profile name:",
+            QLineEdit::Normal, "Custom filament", &accepted
+        );
+        if (!accepted || name.trimmed().isEmpty())
+            return;
+        const QString material = QInputDialog::getText(
+            this, "Filament type", "Material:",
+            QLineEdit::Normal, "PLA", &accepted
+        );
+        if (!accepted || material.trimmed().isEmpty())
+            return;
+        const double diameter = QInputDialog::getDouble(
+            this, "Filament diameter", "Diameter (mm):", 1.75, 0.5, 5.0, 2, &accepted
+        );
+        if (!accepted) return;
+        const int nozzleTemp = QInputDialog::getInt(
+            this, "Nozzle temperature", "Nozzle temperature (°C):", 205, 0, 500, 1, &accepted
+        );
+        if (!accepted) return;
+        const int bedTemp = QInputDialog::getInt(
+            this, "Bed temperature", "Bed temperature (°C):", 55, 0, 200, 1, &accepted
+        );
+        if (!accepted) return;
+        const int fan = QInputDialog::getInt(
+            this, "Cooling fan", "Fan percentage:", 100, 0, 100, 1, &accepted
+        );
+        if (!accepted) return;
+
+        FilamentProfile profile;
+        profile.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        profile.name = name.trimmed();
+        profile.material = material.trimmed();
+        profile.diameterMm = diameter;
+        profile.nozzleTemperatureC = nozzleTemp;
+        profile.bedTemperatureC = bedTemp;
+        profile.coolingFanPercent = fan;
+        if (!profileCatalog_.upsertFilament(profile) || !profileCatalog_.selectFilament(profile.id)) {
+            QMessageBox::warning(this, "Profile not saved", "Kestrane could not save the custom filament profile.");
+            return;
+        }
+        refreshProfileControls();
+    });
+
+    connect(addProcessProfileButton_, &QPushButton::clicked, this, [this]() {
+        bool accepted = false;
+        const QString name = QInputDialog::getText(
+            this, "New process profile", "Profile name:",
+            QLineEdit::Normal, "Custom print process", &accepted
+        );
+        if (!accepted || name.trimmed().isEmpty())
+            return;
+        const double layer = QInputDialog::getDouble(
+            this, "Layer height", "Layer height (mm):", 0.2, 0.02, 2.0, 2, &accepted
+        );
+        if (!accepted) return;
+        const double firstLayer = QInputDialog::getDouble(
+            this, "First layer", "First layer height (mm):", layer, 0.02, 2.0, 2, &accepted
+        );
+        if (!accepted) return;
+        const int walls = QInputDialog::getInt(
+            this, "Wall count", "Wall count:", 2, 1, 20, 1, &accepted
+        );
+        if (!accepted) return;
+        const int infill = QInputDialog::getInt(
+            this, "Infill", "Infill percentage:", 15, 0, 100, 1, &accepted
+        );
+        if (!accepted) return;
+        const double speed = QInputDialog::getDouble(
+            this, "Print speed", "Print speed (mm/s):", 50.0, 1.0, 1000.0, 0, &accepted
+        );
+        if (!accepted) return;
+
+        ProcessProfile profile;
+        profile.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        profile.name = name.trimmed();
+        profile.layerHeightMm = layer;
+        profile.firstLayerHeightMm = firstLayer;
+        profile.wallCount = walls;
+        profile.infillPercent = infill;
+        profile.printSpeedMmPerSecond = speed;
+        if (!profileCatalog_.upsertProcess(profile) || !profileCatalog_.selectProcess(profile.id)) {
+            QMessageBox::warning(this, "Profile not saved", "Kestrane could not save the custom process profile.");
+            return;
+        }
+        refreshProfileControls();
     });
 
     refreshProfileControls();
