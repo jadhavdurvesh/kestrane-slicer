@@ -4,6 +4,7 @@
 #include "viewport/ModelViewport.h"
 
 #include <QAction>
+#include <QAbstractItemView>
 #include <QByteArray>
 #include <QDoubleSpinBox>
 #include <QDragEnterEvent>
