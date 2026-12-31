@@ -38,7 +38,7 @@ int main()
     assert(document.addObject("Invalid", nullptr).isEmpty());
 
     const SceneVector3 origin{12.0, -5.0, 0.0};
-    const QString originalId = document.addObject("Bracket", mesh, origin, "mm");
+    const QString originalId = document.addObject("Bracket", mesh, origin, "mm", 1.0);
     assert(!originalId.isEmpty());
     assert(document.count() == 1);
 
@@ -46,6 +46,8 @@ int main()
     assert(original != nullptr);
     assert(original->name == "Bracket");
     assert(original->dimensionUnit == "mm");
+    assert(std::abs(original->unitToMillimetres - 1.0) < 1e-9);
+    assert(!original->unitChoiceRequired);
     assert(original->mesh.GetPointer() == mesh.GetPointer());
     assert(std::abs(original->originOffset.x - 12.0) < 1e-9);
 
