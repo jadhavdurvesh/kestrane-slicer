@@ -5,6 +5,7 @@
 #include "slicing/SlicingEngineRunner.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QTemporaryDir>
@@ -18,7 +19,7 @@ int main(int argc, char *argv[])
     assert(app.arguments().size() >= 2);
 
     const QString fakeEngine = app.arguments().at(1);
-    QTemporaryDir temporaryDirectory;
+    QTemporaryDir temporaryDirectory(QDir::tempPath() + "/Kestrane Runner Test XXXX");
     assert(temporaryDirectory.isValid());
 
     SlicingEngineRunner runner;
