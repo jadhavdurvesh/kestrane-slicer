@@ -17,6 +17,7 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QListWidgetItem>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QMetaObject>
 #include <QMimeData>
