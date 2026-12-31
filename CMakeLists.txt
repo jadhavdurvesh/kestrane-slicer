@@ -81,6 +81,16 @@ if(BUILD_TESTING)
         VTK::CommonDataModel
     )
     add_test(NAME SceneDocumentTests COMMAND SceneDocumentTests)
+
+    if(WIN32)
+        add_custom_command(TARGET SceneDocumentTests POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy
+                $<TARGET_RUNTIME_DLLS:SceneDocumentTests>
+                $<TARGET_FILE_DIR:SceneDocumentTests>
+            COMMAND_EXPAND_LISTS
+            COMMENT "Copying scene test runtime DLL dependencies"
+        )
+    endif()
 endif()
 
 if(WIN32)
