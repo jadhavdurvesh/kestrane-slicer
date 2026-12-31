@@ -53,6 +53,7 @@ private:
     QLabel *modelNameLabel_{nullptr};
     QLabel *modelStatsLabel_{nullptr};
     QLabel *modelStatusLabel_{nullptr};
+    QLabel *buildPlateStatusLabel_{nullptr};
     QLabel *printerDetailsLabel_{nullptr};
     QLabel *filamentDetailsLabel_{nullptr};
     QLabel *processDetailsLabel_{nullptr};
