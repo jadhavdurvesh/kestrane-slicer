@@ -27,6 +27,7 @@
 #include <QRunnable>
 #include <QSignalBlocker>
 #include <QStatusBar>
+#include <QStringList>
 #include <QThreadPool>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -257,7 +258,7 @@ QWidget *MainWindow::createInspector()
         layout->addLayout(row);
     };
 
-    addAxisInputs("POSITION  ·  mm", positionInputs_, -100000.0, 100000.0, 1.0, 0.0);
+    addAxisInputs("POSITION  ·  imported units", positionInputs_, -100000.0, 100000.0, 1.0, 0.0);
     addAxisInputs("ROTATION  ·  degrees", rotationInputs_, -36000.0, 36000.0, 5.0, 0.0);
     addAxisInputs("SCALE", scaleInputs_, 0.001, 1000.0, 0.1, 1.0);
 
