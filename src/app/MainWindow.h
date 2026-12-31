@@ -68,6 +68,9 @@ private:
     QPushButton *renameButton_{nullptr};
     QPushButton *deleteButton_{nullptr};
     QPushButton *buildVolumeCheckButton_{nullptr};
+    QPushButton *addPrinterProfileButton_{nullptr};
+    QPushButton *addFilamentProfileButton_{nullptr};
+    QPushButton *addProcessProfileButton_{nullptr};
     QDoubleSpinBox *positionInputs_[3]{};
     QDoubleSpinBox *rotationInputs_[3]{};
     QDoubleSpinBox *scaleInputs_[3]{};
