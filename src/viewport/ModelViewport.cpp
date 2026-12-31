@@ -66,11 +66,18 @@ ModelViewport::ModelViewport(QWidget *parent)
 
 void ModelViewport::createReferenceBuildPlate()
 {
-    // Visual reference only; real dimensions will come from a printer profile.
+    if (buildPlateActor_)
+        renderer_->RemoveActor(buildPlateActor_);
+    if (buildGridActor_)
+        renderer_->RemoveActor(buildGridActor_);
+
+    const double halfWidth = buildWidthMm_ * 0.5;
+    const double halfDepth = buildDepthMm_ * 0.5;
+
     vtkNew<vtkPlaneSource> plateSource;
-    plateSource->SetOrigin(-110.0, -110.0, -0.8);
-    plateSource->SetPoint1(110.0, -110.0, -0.8);
-    plateSource->SetPoint2(-110.0, 110.0, -0.8);
+    plateSource->SetOrigin(-halfWidth, -halfDepth, -0.8);
+    plateSource->SetPoint1(halfWidth, -halfDepth, -0.8);
+    plateSource->SetPoint2(-halfWidth, halfDepth, -0.8);
     plateSource->SetXResolution(1);
     plateSource->SetYResolution(1);
     plateSource->Update();
@@ -78,12 +85,12 @@ void ModelViewport::createReferenceBuildPlate()
     vtkNew<vtkPolyDataMapper> plateMapper;
     plateMapper->SetInputConnection(plateSource->GetOutputPort());
 
-    vtkNew<vtkActor> plateActor;
-    plateActor->SetMapper(plateMapper);
-    plateActor->GetProperty()->SetColor(0.13, 0.15, 0.18);
-    plateActor->GetProperty()->SetAmbient(0.65);
-    plateActor->GetProperty()->SetDiffuse(0.35);
-    renderer_->AddActor(plateActor);
+    buildPlateActor_ = vtkSmartPointer<vtkActor>::New();
+    buildPlateActor_->SetMapper(plateMapper);
+    buildPlateActor_->GetProperty()->SetColor(0.13, 0.15, 0.18);
+    buildPlateActor_->GetProperty()->SetAmbient(0.65);
+    buildPlateActor_->GetProperty()->SetDiffuse(0.35);
+    renderer_->AddActor(buildPlateActor_);
 
     vtkNew<vtkPoints> points;
     vtkNew<vtkCellArray> lines;
@@ -96,17 +103,16 @@ void ModelViewport::createReferenceBuildPlate()
         lines->InsertCellPoint(second);
     };
 
-    for (int coordinate = -100; coordinate <= 100; coordinate += 10) {
-        addLine(static_cast<double>(coordinate), -100.0,
-                static_cast<double>(coordinate), 100.0);
-        addLine(-100.0, static_cast<double>(coordinate),
-                100.0, static_cast<double>(coordinate));
-    }
+    for (double x = std::ceil(-halfWidth / 10.0) * 10.0; x <= halfWidth; x += 10.0)
+        addLine(x, -halfDepth, x, halfDepth);
 
-    addLine(-110.0, -110.0, 110.0, -110.0);
-    addLine(110.0, -110.0, 110.0, 110.0);
-    addLine(110.0, 110.0, -110.0, 110.0);
-    addLine(-110.0, 110.0, -110.0, -110.0);
+    for (double y = std::ceil(-halfDepth / 10.0) * 10.0; y <= halfDepth; y += 10.0)
+        addLine(-halfWidth, y, halfWidth, y);
+
+    addLine(-halfWidth, -halfDepth, halfWidth, -halfDepth);
+    addLine(halfWidth, -halfDepth, halfWidth, halfDepth);
+    addLine(halfWidth, halfDepth, -halfWidth, halfDepth);
+    addLine(-halfWidth, halfDepth, -halfWidth, -halfDepth);
 
     vtkNew<vtkPolyData> gridData;
     gridData->SetPoints(points);
@@ -115,11 +121,14 @@ void ModelViewport::createReferenceBuildPlate()
     vtkNew<vtkPolyDataMapper> gridMapper;
     gridMapper->SetInputData(gridData);
 
-    vtkNew<vtkActor> gridActor;
-    gridActor->SetMapper(gridMapper);
-    gridActor->GetProperty()->SetColor(0.27, 0.31, 0.37);
-    gridActor->GetProperty()->SetLineWidth(1.0);
-    renderer_->AddActor(gridActor);
+    buildGridActor_ = vtkSmartPointer<vtkActor>::New();
+    buildGridActor_->SetMapper(gridMapper);
+    buildGridActor_->GetProperty()->SetColor(0.27, 0.31, 0.37);
+    buildGridActor_->GetProperty()->SetLineWidth(1.0);
+    renderer_->AddActor(buildGridActor_);
+
+    if (vtkWidget_ != nullptr && vtkWidget_->isValid())
+        renderWindow_->Render();
 }
 
 bool ModelViewport::isValidMesh(vtkPolyData *mesh, QString *errorMessage) const
@@ -214,7 +223,14 @@ bool ModelViewport::addImportedModels(
     }
 
     for (const ImportedModel &model : models) {
-        const QString id = scene_.addObject(model.name, model.mesh, originOffset, dimensionUnit);
+        const QString objectUnit = model.dimensionUnit.isEmpty() ? dimensionUnit : model.dimensionUnit;
+        const QString id = scene_.addObject(
+            model.name,
+            model.mesh,
+            originOffset,
+            objectUnit,
+            model.unitToMillimetres
+        );
         const SceneObject *object = scene_.find(id);
         if (object == nullptr) {
             if (errorMessage != nullptr)
@@ -262,27 +278,35 @@ void ModelViewport::applyObjectTransform(const SceneObject &object)
     const double pivotY = (bounds[2] + bounds[3]) * 0.5;
     const double pivotZ = (bounds[4] + bounds[5]) * 0.5;
 
+    const double unitScale = object.unitToMillimetres > 0.0
+        ? object.unitToMillimetres
+        : 1.0;
+    double bounds[6]{};
+    object.mesh->GetBounds(bounds);
+    const double pivotX = (bounds[0] + bounds[1]) * 0.5;
+    const double pivotY = (bounds[2] + bounds[3]) * 0.5;
+    const double pivotZ = (bounds[4] + bounds[5]) * 0.5;
+
     vtkNew<vtkTransform> transform;
     transform->PreMultiply();
     transform->Translate(
-        object.originOffset.x,
-        object.originOffset.y,
-        object.originOffset.z
+        object.originOffset.x * unitScale,
+        object.originOffset.y * unitScale,
+        object.originOffset.z * unitScale
     );
     transform->Translate(
-        object.transform.position.x,
-        object.transform.position.y,
-        object.transform.position.z
+        object.transform.position.x * unitScale,
+        object.transform.position.y * unitScale,
+        object.transform.position.z * unitScale
     );
-    // Compose T(offset) * T(position) * T(pivot) * R * S * T(-pivot).
-    transform->Translate(pivotX, pivotY, pivotZ);
+    transform->Translate(pivotX * unitScale, pivotY * unitScale, pivotZ * unitScale);
     transform->RotateZ(object.transform.rotation.z);
     transform->RotateY(object.transform.rotation.y);
     transform->RotateX(object.transform.rotation.x);
     transform->Scale(
-        object.transform.scale.x,
-        object.transform.scale.y,
-        object.transform.scale.z
+        object.transform.scale.x * unitScale,
+        object.transform.scale.y * unitScale,
+        object.transform.scale.z * unitScale
     );
     transform->Translate(-pivotX, -pivotY, -pivotZ);
 
@@ -394,6 +418,20 @@ bool ModelViewport::setSelectedTransform(const SceneTransform &transform)
     return true;
 }
 
+bool ModelViewport::setSelectedUnits(
+    const QString &unitName,
+    double unitToMillimetres)
+{
+    if (!scene_.setUnits(selectedObjectId_, unitName, unitToMillimetres))
+        return false;
+
+    const SceneObject *object = scene_.find(selectedObjectId_);
+    if (object != nullptr)
+        applyObjectTransform(*object);
+    fitToView();
+    return true;
+}
+
 QString ModelViewport::modelSummary() const
 {
     const SceneObject *selected = scene_.find(selectedObjectId_);
@@ -435,6 +473,20 @@ void ModelViewport::clearModel()
 void ModelViewport::fitToView()
 {
     resetCamera();
+}
+
+void ModelViewport::setBuildVolume(double widthMm, double depthMm)
+{
+    if (!std::isfinite(widthMm) || !std::isfinite(depthMm) ||
+        widthMm <= 0.0 || depthMm <= 0.0 ||
+        widthMm > 5000.0 || depthMm > 5000.0) {
+        return;
+    }
+
+    buildWidthMm_ = widthMm;
+    buildDepthMm_ = depthMm;
+    createReferenceBuildPlate();
+    fitToView();
 }
 
 void ModelViewport::updateSelectionAppearance()
