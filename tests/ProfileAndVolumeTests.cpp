@@ -66,6 +66,55 @@ static void testProfilePersistence(const QString &directory)
     assert(reloaded.selectedPrinter()->id == customPrinter.id);
     assert(std::abs(reloaded.selectedPrinter()->bedWidthMm - 260.0) < 1e-9);
 
+    PrinterProfile editedPrinter = customPrinter;
+    editedPrinter.bedWidthMm = 280.0;
+    assert(reloaded.upsertPrinter(editedPrinter));
+    assert(std::abs(reloaded.selectedPrinter()->bedWidthMm - 280.0) < 1e-9);
+
+    FilamentProfile customFilament{
+        "test-petg-250", "Test PETG", "PETG", 2.5, 245, 80, 35
+    };
+    assert(reloaded.upsertFilament(customFilament));
+    assert(reloaded.selectFilament(customFilament.id));
+
+    ProcessProfile customProcess{
+        "test-fine-015", "Test Fine", 0.15, 0.2, 3, 22, 42.0
+    };
+    assert(reloaded.upsertProcess(customProcess));
+    assert(reloaded.selectProcess(customProcess.id));
+
+    ProfileCatalog verifyEdits(path);
+    assert(verifyEdits.load(&error));
+    assert(verifyEdits.selectedPrinter()->id == customPrinter.id);
+    assert(std::abs(verifyEdits.selectedPrinter()->bedWidthMm - 280.0) < 1e-9);
+    assert(verifyEdits.selectedFilament()->id == customFilament.id);
+    assert(verifyEdits.selectedProcess()->id == customProcess.id);
+
+    // Removing the active custom entries must select a valid fallback profile.
+    assert(verifyEdits.removePrinter(customPrinter.id));
+    assert(verifyEdits.selectedPrinter() != nullptr);
+    assert(verifyEdits.selectedPrinter()->id != customPrinter.id);
+    assert(verifyEdits.removeFilament(customFilament.id));
+    assert(verifyEdits.selectedFilament() != nullptr);
+    assert(verifyEdits.selectedFilament()->id != customFilament.id);
+    assert(verifyEdits.removeProcess(customProcess.id));
+    assert(verifyEdits.selectedProcess() != nullptr);
+    assert(verifyEdits.selectedProcess()->id != customProcess.id);
+
+    // The last remaining item in any profile category is protected.
+    const auto remainingPrinterId = verifyEdits.printers().first().id;
+    while (verifyEdits.printers().size() > 1)
+        assert(verifyEdits.removePrinter(verifyEdits.printers().last().id));
+    assert(!verifyEdits.removePrinter(remainingPrinterId));
+    const auto remainingFilamentId = verifyEdits.filaments().first().id;
+    while (verifyEdits.filaments().size() > 1)
+        assert(verifyEdits.removeFilament(verifyEdits.filaments().last().id));
+    assert(!verifyEdits.removeFilament(remainingFilamentId));
+    const auto remainingProcessId = verifyEdits.processes().first().id;
+    while (verifyEdits.processes().size() > 1)
+        assert(verifyEdits.removeProcess(verifyEdits.processes().last().id));
+    assert(!verifyEdits.removeProcess(remainingProcessId));
+
     const QString corruptPath = QDir(directory).filePath("corrupt.json");
     QFile corrupt(corruptPath);
     assert(corrupt.open(QIODevice::WriteOnly));
