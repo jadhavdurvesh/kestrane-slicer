@@ -7,6 +7,7 @@ class QDragEnterEvent;
 class QDropEvent;
 class QLabel;
 class ModelViewport;
+class vtkPolyData;
 
 class MainWindow final : public QMainWindow
 {
@@ -26,9 +27,16 @@ private:
 
     void openModelDialog();
     bool loadModel(const QString &filePath);
+    void finishModelLoad(
+        const QString &filePath,
+        vtkPolyData *mesh,
+        const QString &dimensionUnit,
+        const QString &errorMessage
+    );
 
     ModelViewport *modelViewport_{nullptr};
     QLabel *modelNameLabel_{nullptr};
     QLabel *modelStatsLabel_{nullptr};
     QLabel *modelStatusLabel_{nullptr};
+    bool modelImportInProgress_{false};
 };
