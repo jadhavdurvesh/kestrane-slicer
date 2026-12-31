@@ -29,6 +29,10 @@ public:
     bool upsertFilament(const FilamentProfile &profile);
     bool upsertProcess(const ProcessProfile &profile);
 
+    bool removePrinter(const QString &id);
+    bool removeFilament(const QString &id);
+    bool removeProcess(const QString &id);
+
     QString storageFilePath() const;
 
 private:
