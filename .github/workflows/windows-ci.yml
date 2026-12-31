@@ -34,7 +34,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/.vcpkg-cache
-          key: windows-vcpkg-${{ hashFiles('vcpkg.json') }}-${{ runner.os }}
+          key: windows-vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}
           restore-keys: |
             windows-vcpkg-${{ runner.os }}-
 
