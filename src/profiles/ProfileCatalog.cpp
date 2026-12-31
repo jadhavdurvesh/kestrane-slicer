@@ -364,61 +364,136 @@ const ProcessProfile *ProfileCatalog::selectedProcess() const
 bool ProfileCatalog::selectPrinter(const QString &id)
 {
     if (!containsId(printers_, id)) return false;
+    const QString previous = selectedPrinterId_;
     selectedPrinterId_ = id;
-    return save();
+    if (save()) return true;
+    selectedPrinterId_ = previous;
+    return false;
 }
 
 bool ProfileCatalog::selectFilament(const QString &id)
 {
     if (!containsId(filaments_, id)) return false;
+    const QString previous = selectedFilamentId_;
     selectedFilamentId_ = id;
-    return save();
+    if (save()) return true;
+    selectedFilamentId_ = previous;
+    return false;
 }
 
 bool ProfileCatalog::selectProcess(const QString &id)
 {
     if (!containsId(processes_, id)) return false;
+    const QString previous = selectedProcessId_;
     selectedProcessId_ = id;
-    return save();
+    if (save()) return true;
+    selectedProcessId_ = previous;
+    return false;
 }
 
 bool ProfileCatalog::upsertPrinter(const PrinterProfile &profile)
 {
     if (!valid(profile)) return false;
+    const auto previous = printers_;
+    bool found = false;
     for (auto &item : printers_) {
         if (item.id == profile.id) {
             item = profile;
-            return save();
+            found = true;
+            break;
         }
     }
-    printers_.push_back(profile);
-    return save();
+    if (!found)
+        printers_.push_back(profile);
+    if (save()) return true;
+    printers_ = previous;
+    return false;
 }
 
 bool ProfileCatalog::upsertFilament(const FilamentProfile &profile)
 {
     if (!valid(profile)) return false;
+    const auto previous = filaments_;
+    bool found = false;
     for (auto &item : filaments_) {
         if (item.id == profile.id) {
             item = profile;
-            return save();
+            found = true;
+            break;
         }
     }
-    filaments_.push_back(profile);
-    return save();
+    if (!found)
+        filaments_.push_back(profile);
+    if (save()) return true;
+    filaments_ = previous;
+    return false;
 }
 
 bool ProfileCatalog::upsertProcess(const ProcessProfile &profile)
 {
     if (!valid(profile)) return false;
+    const auto previous = processes_;
+    bool found = false;
     for (auto &item : processes_) {
         if (item.id == profile.id) {
             item = profile;
-            return save();
+            found = true;
+            break;
         }
     }
-    processes_.push_back(profile);
-    return save();
+    if (!found)
+        processes_.push_back(profile);
+    if (save()) return true;
+    processes_ = previous;
+    return false;
+}
+
+bool ProfileCatalog::removePrinter(const QString &id)
+{
+    if (printers_.size() <= 1 || !containsId(printers_, id))
+        return false;
+    const auto previous = printers_;
+    const QString previousSelected = selectedPrinterId_;
+    printers_.erase(std::remove_if(printers_.begin(), printers_.end(),
+        [&id](const PrinterProfile &p) { return p.id == id; }), printers_.end());
+    if (selectedPrinterId_ == id)
+        selectedPrinterId_ = printers_.first().id;
+    if (save()) return true;
+    printers_ = previous;
+    selectedPrinterId_ = previousSelected;
+    return false;
+}
+
+bool ProfileCatalog::removeFilament(const QString &id)
+{
+    if (filaments_.size() <= 1 || !containsId(filaments_, id))
+        return false;
+    const auto previous = filaments_;
+    const QString previousSelected = selectedFilamentId_;
+    filaments_.erase(std::remove_if(filaments_.begin(), filaments_.end(),
+        [&id](const FilamentProfile &p) { return p.id == id; }), filaments_.end());
+    if (selectedFilamentId_ == id)
+        selectedFilamentId_ = filaments_.first().id;
+    if (save()) return true;
+    filaments_ = previous;
+    selectedFilamentId_ = previousSelected;
+    return false;
+}
+
+bool ProfileCatalog::removeProcess(const QString &id)
+{
+    if (processes_.size() <= 1 || !containsId(processes_, id))
+        return false;
+    const auto previous = processes_;
+    const QString previousSelected = selectedProcessId_;
+    processes_.erase(std::remove_if(processes_.begin(), processes_.end(),
+        [&id](const ProcessProfile &p) { return p.id == id; }), processes_.end());
+    if (selectedProcessId_ == id)
+        selectedProcessId_ = processes_.first().id;
+    if (save()) return true;
+    processes_ = previous;
+    selectedProcessId_ = previousSelected;
+    return false;
 }
 
 QString ProfileCatalog::storageFilePath() const { return storageFile_; }
