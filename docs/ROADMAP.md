@@ -25,23 +25,26 @@
 - [x] STL and 3MF file picker and drag-and-drop
 - [x] Windows GitHub Actions build workflow
 - [x] vcpkg binary cache in CI
-- [ ] First successful Windows CI build verification
-- [ ] Regression fixtures for 3MF import, transforms and units
+- [ ] First successful Windows CI build verification for the base workspace
+- [ ] Regression fixtures for real-world 3MF imports, transforms and units
 
-## v0.4.0 — model workspace completion
-- [ ] Preserve separate objects in the scene
-- [ ] Object list and selection
-- [ ] Move, rotate and scale tools
-- [ ] Fit-to-view and standard camera views
-- [ ] Printer-specific build-volume definitions
-- [ ] 3MF material and colour visualization
-- [ ] Mesh validation and repair feedback
+## v0.4.0 — multi-object model workspace
+- [x] Kestrane-owned scene document with stable object IDs
+- [x] Preserve separate 3MF build items as individual scene objects
+- [x] Object list and selection feedback
+- [x] Duplicate, rename, hide/show and delete objects
+- [x] Independent non-destructive position, rotation and scale values
+- [x] Fit-to-view control
+- [x] Scene-document lifecycle and transform tests
+- [ ] Windows CI build and test verification
+- [ ] Interactive application smoke test with multi-object STL/3MF fixtures
 
-## v0.5.0 — print configuration
-- [ ] Printer profile data model
+## v0.5.0 — printer and print configuration
+- [ ] Printer profile data model and build-volume definitions
 - [ ] Filament profiles
 - [ ] Process profiles
 - [ ] Profile persistence and migration
+- [ ] Build-volume collision and out-of-bounds warnings
 
 ## v0.6.0 — slicing foundation
 - [ ] Engine comparison and licence review
