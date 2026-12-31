@@ -1,3 +1,7 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+
 #include "model/SceneDocument.h"
 
 #include <vtkNew.h>
