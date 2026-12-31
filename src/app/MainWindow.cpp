@@ -484,6 +484,9 @@ bool MainWindow::loadModel(const QString &filePath)
 
                     ImportedModel imported;
                     imported.name = QFileInfo(filePath).completeBaseName();
+                    imported.dimensionUnit = "Unspecified (STL)";
+                    imported.unitToMillimetres = 0.0;
+                    imported.unitChoiceRequired = true;
                     imported.mesh = mesh;
                     models.push_back(imported);
                 }
