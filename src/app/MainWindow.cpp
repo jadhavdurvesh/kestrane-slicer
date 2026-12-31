@@ -400,6 +400,14 @@ QWidget *MainWindow::createInspector()
         }
         if (const PrinterProfile *profile = profileCatalog_.selectedPrinter()) {
             modelViewport_->setBuildVolume(profile->bedWidthMm, profile->bedDepthMm);
+            if (buildPlateStatusLabel_ != nullptr) {
+                buildPlateStatusLabel_->setText(
+                    QString("REFERENCE PLATE  ·  %1 × %2 MM  ·  MAX Z %3 MM")
+                        .arg(profile->bedWidthMm, 0, 'f', 0)
+                        .arg(profile->bedDepthMm, 0, 'f', 0)
+                        .arg(profile->maxHeightMm, 0, 'f', 0)
+                );
+            }
             printerDetailsLabel_->setText(
                 QString("%1 × %2 × %3 mm · %4 mm nozzle")
                     .arg(profile->bedWidthMm, 0, 'f', 0)
