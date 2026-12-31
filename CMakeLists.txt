@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(KestraneSlicer VERSION 0.5.0 LANGUAGES CXX)
+project(KestraneSlicer VERSION 0.6.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,6 +42,8 @@ qt_add_executable(KestraneSlicer
     src/profiles/ProfileCatalog.h
     src/profiles/BuildVolumeValidator.cpp
     src/profiles/BuildVolumeValidator.h
+    src/slicing/SlicingEngineRunner.cpp
+    src/slicing/SlicingEngineRunner.h
 )
 
 target_include_directories(KestraneSlicer PRIVATE src)
@@ -101,8 +103,23 @@ if(BUILD_TESTING)
     )
     add_test(NAME ProfileAndVolumeTests COMMAND ProfileAndVolumeTests)
 
+    add_executable(FakeSlicerProcess tests/FakeSlicerProcess.cpp)
+    target_link_libraries(FakeSlicerProcess PRIVATE Qt6::Core)
+
+    add_executable(SlicingEngineRunnerTests
+        tests/SlicingEngineRunnerTests.cpp
+        src/slicing/SlicingEngineRunner.cpp
+        src/slicing/SlicingEngineRunner.h
+    )
+    target_include_directories(SlicingEngineRunnerTests PRIVATE src)
+    target_link_libraries(SlicingEngineRunnerTests PRIVATE Qt6::Core)
+    add_test(
+        NAME SlicingEngineRunnerTests
+        COMMAND SlicingEngineRunnerTests $<TARGET_FILE:FakeSlicerProcess>
+    )
+
     if(WIN32)
-        foreach(testTarget SceneDocumentTests ProfileAndVolumeTests)
+        foreach(testTarget SceneDocumentTests ProfileAndVolumeTests FakeSlicerProcess SlicingEngineRunnerTests)
             add_custom_command(TARGET ${testTarget} POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy
                     $<TARGET_RUNTIME_DLLS:${testTarget}>
@@ -126,14 +143,14 @@ endif()
 
 if(MSVC)
     target_compile_options(KestraneSlicer PRIVATE /W4 /permissive-)
-    foreach(testTarget SceneDocumentTests ProfileAndVolumeTests)
+    foreach(testTarget SceneDocumentTests ProfileAndVolumeTests FakeSlicerProcess SlicingEngineRunnerTests)
         if(TARGET ${testTarget})
             target_compile_options(${testTarget} PRIVATE /W4 /permissive-)
         endif()
     endforeach()
 else()
     target_compile_options(KestraneSlicer PRIVATE -Wall -Wextra -Wpedantic)
-    foreach(testTarget SceneDocumentTests ProfileAndVolumeTests)
+    foreach(testTarget SceneDocumentTests ProfileAndVolumeTests FakeSlicerProcess SlicingEngineRunnerTests)
         if(TARGET ${testTarget})
             target_compile_options(${testTarget} PRIVATE -Wall -Wextra -Wpedantic)
         endif()
