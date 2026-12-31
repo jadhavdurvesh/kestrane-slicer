@@ -6,7 +6,7 @@
 
 SlicingEngineRunner::SlicingEngineRunner(QObject *parent)
     : QObject(parent),
-      process_(this)
+      process_()
 {
     process_.setProcessChannelMode(QProcess::SeparateChannels);
 
@@ -63,6 +63,11 @@ bool SlicingEngineRunner::start(
                 ? QDir::currentPath()
                 : request_.workingDirectory;
             request_.expectedOutputFile = QDir(baseDirectory).absoluteFilePath(request_.expectedOutputFile);
+        }
+        if (QFileInfo::exists(request_.expectedOutputFile)) {
+            if (errorMessage != nullptr)
+                *errorMessage = "The expected output path already exists; choose a fresh job output file.";
+            return false;
         }
     }
 
