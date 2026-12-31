@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(KestraneSlicer VERSION 0.4.0 LANGUAGES CXX)
+project(KestraneSlicer VERSION 0.5.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -37,6 +37,11 @@ qt_add_executable(KestraneSlicer
     src/import/ThreeMfImporter.h
     src/model/SceneDocument.cpp
     src/model/SceneDocument.h
+    src/profiles/ProfileTypes.h
+    src/profiles/ProfileCatalog.cpp
+    src/profiles/ProfileCatalog.h
+    src/profiles/BuildVolumeValidator.cpp
+    src/profiles/BuildVolumeValidator.h
 )
 
 target_include_directories(KestraneSlicer PRIVATE src)
@@ -82,14 +87,30 @@ if(BUILD_TESTING)
     )
     add_test(NAME SceneDocumentTests COMMAND SceneDocumentTests)
 
+    add_executable(ProfileAndVolumeTests
+        tests/ProfileAndVolumeTests.cpp
+        src/model/SceneDocument.cpp
+        src/profiles/ProfileCatalog.cpp
+        src/profiles/BuildVolumeValidator.cpp
+    )
+    target_include_directories(ProfileAndVolumeTests PRIVATE src)
+    target_link_libraries(ProfileAndVolumeTests PRIVATE
+        Qt6::Core
+        VTK::CommonCore
+        VTK::CommonDataModel
+    )
+    add_test(NAME ProfileAndVolumeTests COMMAND ProfileAndVolumeTests)
+
     if(WIN32)
-        add_custom_command(TARGET SceneDocumentTests POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy
-                $<TARGET_RUNTIME_DLLS:SceneDocumentTests>
-                $<TARGET_FILE_DIR:SceneDocumentTests>
-            COMMAND_EXPAND_LISTS
-            COMMENT "Copying scene test runtime DLL dependencies"
-        )
+        foreach(testTarget SceneDocumentTests ProfileAndVolumeTests)
+            add_custom_command(TARGET ${testTarget} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy
+                    $<TARGET_RUNTIME_DLLS:${testTarget}>
+                    $<TARGET_FILE_DIR:${testTarget}>
+                COMMAND_EXPAND_LISTS
+                COMMENT "Copying test runtime DLL dependencies for ${testTarget}"
+            )
+        endforeach()
     endif()
 endif()
 
@@ -105,14 +126,18 @@ endif()
 
 if(MSVC)
     target_compile_options(KestraneSlicer PRIVATE /W4 /permissive-)
-    if(TARGET SceneDocumentTests)
-        target_compile_options(SceneDocumentTests PRIVATE /W4 /permissive-)
-    endif()
+    foreach(testTarget SceneDocumentTests ProfileAndVolumeTests)
+        if(TARGET ${testTarget})
+            target_compile_options(${testTarget} PRIVATE /W4 /permissive-)
+        endif()
+    endforeach()
 else()
     target_compile_options(KestraneSlicer PRIVATE -Wall -Wextra -Wpedantic)
-    if(TARGET SceneDocumentTests)
-        target_compile_options(SceneDocumentTests PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
+    foreach(testTarget SceneDocumentTests ProfileAndVolumeTests)
+        if(TARGET ${testTarget})
+            target_compile_options(${testTarget} PRIVATE -Wall -Wextra -Wpedantic)
+        endif()
+    endforeach()
 endif()
 
 install(TARGETS KestraneSlicer RUNTIME DESTINATION bin)
