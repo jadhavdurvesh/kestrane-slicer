@@ -215,9 +215,17 @@ QWidget *MainWindow::createInspector()
     auto *printerProfileRow = new QHBoxLayout;
     addPrinterProfileButton_ = makeButton("+");
     addPrinterProfileButton_->setToolTip("Add a custom printer profile");
-    addPrinterProfileButton_->setFixedWidth(36);
-    printerProfileRow->addWidget(printerProfileCombo_, 1);
+    addPrinterProfileButton_->setFixedWidth(28);
+    editPrinterProfileButton_ = makeButton("Edit");
+    editPrinterProfileButton_->setToolTip("Edit the selected printer profile");
+    editPrinterProfileButton_->setFixedWidth(44);
+    deletePrinterProfileButton_ = makeButton("×");
+    deletePrinterProfileButton_->setToolTip("Delete the selected printer profile");
+    deletePrinterProfileButton_->setFixedWidth(28);
+    printerProfileRow->addWidget(printerProfileCombo__, 1);
     printerProfileRow->addWidget(addPrinterProfileButton_);
+    printerProfileRow->addWidget(editPrinterProfileButton_);
+    printerProfileRow->addWidget(deletePrinterProfileButton_);
     layout->addLayout(printerProfileRow);
     printerDetailsLabel_ = makeLabel("", "Muted");
     printerDetailsLabel_->setWordWrap(true);
@@ -228,9 +236,17 @@ QWidget *MainWindow::createInspector()
     auto *filamentProfileRow = new QHBoxLayout;
     addFilamentProfileButton_ = makeButton("+");
     addFilamentProfileButton_->setToolTip("Add a custom filament profile");
-    addFilamentProfileButton_->setFixedWidth(36);
-    filamentProfileRow->addWidget(filamentProfileCombo_, 1);
+    addFilamentProfileButton_->setFixedWidth(28);
+    editFilamentProfileButton_ = makeButton("Edit");
+    editFilamentProfileButton_->setToolTip("Edit the selected filament profile");
+    editFilamentProfileButton_->setFixedWidth(44);
+    deleteFilamentProfileButton_ = makeButton("×");
+    deleteFilamentProfileButton_->setToolTip("Delete the selected filament profile");
+    deleteFilamentProfileButton_->setFixedWidth(28);
+    filamentProfileRow->addWidget(filamentProfileCombo__, 1);
     filamentProfileRow->addWidget(addFilamentProfileButton_);
+    filamentProfileRow->addWidget(editFilamentProfileButton_);
+    filamentProfileRow->addWidget(deleteFilamentProfileButton_);
     layout->addLayout(filamentProfileRow);
     filamentDetailsLabel_ = makeLabel("", "Muted");
     filamentDetailsLabel_->setWordWrap(true);
@@ -241,9 +257,17 @@ QWidget *MainWindow::createInspector()
     auto *processProfileRow = new QHBoxLayout;
     addProcessProfileButton_ = makeButton("+");
     addProcessProfileButton_->setToolTip("Add a custom process profile");
-    addProcessProfileButton_->setFixedWidth(36);
-    processProfileRow->addWidget(processProfileCombo_, 1);
+    addProcessProfileButton_->setFixedWidth(28);
+    editProcessProfileButton_ = makeButton("Edit");
+    editProcessProfileButton_->setToolTip("Edit the selected process profile");
+    editProcessProfileButton_->setFixedWidth(44);
+    deleteProcessProfileButton_ = makeButton("×");
+    deleteProcessProfileButton_->setToolTip("Delete the selected process profile");
+    deleteProcessProfileButton_->setFixedWidth(28);
+    processProfileRow->addWidget(processProfileCombo__, 1);
     processProfileRow->addWidget(addProcessProfileButton_);
+    processProfileRow->addWidget(editProcessProfileButton_);
+    processProfileRow->addWidget(deleteProcessProfileButton_);
     layout->addLayout(processProfileRow);
     processDetailsLabel_ = makeLabel("", "Muted");
     processDetailsLabel_->setWordWrap(true);
@@ -587,6 +611,191 @@ QWidget *MainWindow::createInspector()
         profile.printSpeedMmPerSecond = speed;
         if (!profileCatalog_.upsertProcess(profile) || !profileCatalog_.selectProcess(profile.id)) {
             QMessageBox::warning(this, "Profile not saved", "Kestrane could not save the custom process profile.");
+            return;
+        }
+        refreshProfileControls();
+    });
+
+    connect(editPrinterProfileButton_, &QPushButton::clicked, this, [this]() {
+        const PrinterProfile *selected = profileCatalog_.selectedPrinter();
+        if (selected == nullptr) return;
+        PrinterProfile edited = *selected;
+        bool accepted = false;
+
+        const QString name = QInputDialog::getText(
+            this, "Edit printer profile", "Profile name:",
+            QLineEdit::Normal, edited.name, &accepted
+        );
+        if (!accepted || name.trimmed().isEmpty()) return;
+        edited.name = name.trimmed();
+
+        edited.bedWidthMm = QInputDialog::getDouble(
+            this, "Edit printer profile", "Bed width (mm):",
+            edited.bedWidthMm, 10.0, 5000.0, 1, &accepted
+        );
+        if (!accepted) return;
+        edited.bedDepthMm = QInputDialog::getDouble(
+            this, "Edit printer profile", "Bed depth (mm):",
+            edited.bedDepthMm, 10.0, 5000.0, 1, &accepted
+        );
+        if (!accepted) return;
+        edited.maxHeightMm = QInputDialog::getDouble(
+            this, "Edit printer profile", "Maximum height (mm):",
+            edited.maxHeightMm, 10.0, 5000.0, 1, &accepted
+        );
+        if (!accepted) return;
+        edited.nozzleDiameterMm = QInputDialog::getDouble(
+            this, "Edit printer profile", "Nozzle diameter (mm):",
+            edited.nozzleDiameterMm, 0.1, 5.0, 2, &accepted
+        );
+        if (!accepted) return;
+
+        if (!profileCatalog_.upsertPrinter(edited)) {
+            QMessageBox::warning(this, "Profile not saved", "The printer profile failed validation or could not be saved.");
+            return;
+        }
+        refreshProfileControls();
+        if (const PrinterProfile *profile = profileCatalog_.selectedPrinter()) {
+            modelViewport_->setBuildVolume(profile->bedWidthMm, profile->bedDepthMm);
+            refreshBuildVolumeStatus();
+        }
+    });
+
+    connect(editFilamentProfileButton_, &QPushButton::clicked, this, [this]() {
+        const FilamentProfile *selected = profileCatalog_.selectedFilament();
+        if (selected == nullptr) return;
+        FilamentProfile edited = *selected;
+        bool accepted = false;
+
+        const QString name = QInputDialog::getText(
+            this, "Edit filament profile", "Profile name:",
+            QLineEdit::Normal, edited.name, &accepted
+        );
+        if (!accepted || name.trimmed().isEmpty()) return;
+        edited.name = name.trimmed();
+
+        const QString material = QInputDialog::getText(
+            this, "Edit filament profile", "Material:",
+            QLineEdit::Normal, edited.material, &accepted
+        );
+        if (!accepted || material.trimmed().isEmpty()) return;
+        edited.material = material.trimmed();
+
+        edited.diameterMm = QInputDialog::getDouble(
+            this, "Edit filament profile", "Diameter (mm):",
+            edited.diameterMm, 0.5, 5.0, 2, &accepted
+        );
+        if (!accepted) return;
+        edited.nozzleTemperatureC = QInputDialog::getInt(
+            this, "Edit filament profile", "Nozzle temperature (°C):",
+            edited.nozzleTemperatureC, 0, 500, 1, &accepted
+        );
+        if (!accepted) return;
+        edited.bedTemperatureC = QInputDialog::getInt(
+            this, "Edit filament profile", "Bed temperature (°C):",
+            edited.bedTemperatureC, 0, 200, 1, &accepted
+        );
+        if (!accepted) return;
+        edited.coolingFanPercent = QInputDialog::getInt(
+            this, "Edit filament profile", "Fan percentage:",
+            edited.coolingFanPercent, 0, 100, 1, &accepted
+        );
+        if (!accepted) return;
+
+        if (!profileCatalog_.upsertFilament(edited)) {
+            QMessageBox::warning(this, "Profile not saved", "The filament profile failed validation or could not be saved.");
+            return;
+        }
+        refreshProfileControls();
+    });
+
+    connect(editProcessProfileButton_, &QPushButton::clicked, this, [this]() {
+        const ProcessProfile *selected = profileCatalog_.selectedProcess();
+        if (selected == nullptr) return;
+        ProcessProfile edited = *selected;
+        bool accepted = false;
+
+        const QString name = QInputDialog::getText(
+            this, "Edit process profile", "Profile name:",
+            QLineEdit::Normal, edited.name, &accepted
+        );
+        if (!accepted || name.trimmed().isEmpty()) return;
+        edited.name = name.trimmed();
+
+        edited.layerHeightMm = QInputDialog::getDouble(
+            this, "Edit process profile", "Layer height (mm):",
+            edited.layerHeightMm, 0.02, 2.0, 2, &accepted
+        );
+        if (!accepted) return;
+        edited.firstLayerHeightMm = QInputDialog::getDouble(
+            this, "Edit process profile", "First layer height (mm):",
+            edited.firstLayerHeightMm, 0.02, 2.0, 2, &accepted
+        );
+        if (!accepted) return;
+        edited.wallCount = QInputDialog::getInt(
+            this, "Edit process profile", "Wall count:",
+            edited.wallCount, 1, 20, 1, &accepted
+        );
+        if (!accepted) return;
+        edited.infillPercent = QInputDialog::getInt(
+            this, "Edit process profile", "Infill percentage:",
+            edited.infillPercent, 0, 100, 1, &accepted
+        );
+        if (!accepted) return;
+        edited.printSpeedMmPerSecond = QInputDialog::getDouble(
+            this, "Edit process profile", "Print speed (mm/s):",
+            edited.printSpeedMmPerSecond, 1.0, 1000.0, 0, &accepted
+        );
+        if (!accepted) return;
+
+        if (!profileCatalog_.upsertProcess(edited)) {
+            QMessageBox::warning(this, "Profile not saved", "The process profile failed validation or could not be saved.");
+            return;
+        }
+        refreshProfileControls();
+    });
+
+    connect(deletePrinterProfileButton_, &QPushButton::clicked, this, [this]() {
+        const PrinterProfile *selected = profileCatalog_.selectedPrinter();
+        if (selected == nullptr) return;
+        if (QMessageBox::question(this, "Delete printer profile",
+                QString("Delete '%1'?").arg(selected->name)) != QMessageBox::Yes)
+            return;
+        if (!profileCatalog_.removePrinter(selected->id)) {
+            QMessageBox::information(this, "Cannot delete profile",
+                "At least one printer profile must remain, or the library could not be saved.");
+            return;
+        }
+        refreshProfileControls();
+        if (const PrinterProfile *profile = profileCatalog_.selectedPrinter()) {
+            modelViewport_->setBuildVolume(profile->bedWidthMm, profile->bedDepthMm);
+            refreshBuildVolumeStatus();
+        }
+    });
+
+    connect(deleteFilamentProfileButton_, &QPushButton::clicked, this, [this]() {
+        const FilamentProfile *selected = profileCatalog_.selectedFilament();
+        if (selected == nullptr) return;
+        if (QMessageBox::question(this, "Delete filament profile",
+                QString("Delete '%1'?").arg(selected->name)) != QMessageBox::Yes)
+            return;
+        if (!profileCatalog_.removeFilament(selected->id)) {
+            QMessageBox::information(this, "Cannot delete profile",
+                "At least one filament profile must remain, or the library could not be saved.");
+            return;
+        }
+        refreshProfileControls();
+    });
+
+    connect(deleteProcessProfileButton_, &QPushButton::clicked, this, [this]() {
+        const ProcessProfile *selected = profileCatalog_.selectedProcess();
+        if (selected == nullptr) return;
+        if (QMessageBox::question(this, "Delete process profile",
+                QString("Delete '%1'?").arg(selected->name)) != QMessageBox::Yes)
+            return;
+        if (!profileCatalog_.removeProcess(selected->id)) {
+            QMessageBox::information(this, "Cannot delete profile",
+                "At least one process profile must remain, or the library could not be saved.");
             return;
         }
         refreshProfileControls();
