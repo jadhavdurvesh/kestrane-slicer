@@ -1,8 +1,10 @@
 #include "MainWindow.h"
 #include "Theme.h"
+#include "import/ThreeMfImporter.h"
 #include "viewport/ModelViewport.h"
 
 #include <QAction>
+#include <QByteArray>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileDialog>
@@ -12,12 +14,23 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QMessageBox>
+#include <QMetaObject>
 #include <QMimeData>
+#include <QPointer>
 #include <QPushButton>
+#include <QRunnable>
 #include <QStatusBar>
+#include <QThreadPool>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
+
+#include <vtkNew.h>
+#include <vtkPolyData.h>
+#include <vtkSmartPointer.h>
+#include <vtkSTLReader.h>
+
+#include <exception>
 
 namespace
 {
@@ -66,12 +79,12 @@ MainWindow::MainWindow(QWidget *parent)
 
     setCentralWidget(central);
 
-    auto *openAction = new QAction("Open STL", this);
+    auto *openAction = new QAction("Open model", this);
     openAction->setShortcut(QKeySequence::Open);
     connect(openAction, &QAction::triggered, this, &MainWindow::openModelDialog);
     addAction(openAction);
 
-    statusBar()->showMessage("Ready · Drop an STL file or choose Open file");
+    statusBar()->showMessage("Ready · Drop an STL or 3MF file, or choose Open file");
 }
 
 QWidget *MainWindow::createSidebar()
@@ -180,7 +193,7 @@ QWidget *MainWindow::createInspector()
     modelNameLabel_->setWordWrap(true);
     layout->addWidget(modelNameLabel_);
 
-    modelStatsLabel_ = makeLabel("Import an STL mesh to inspect its geometry.");
+    modelStatsLabel_ = makeLabel("Import an STL or 3MF mesh to inspect its geometry.");
     modelStatsLabel_->setObjectName("Muted");
     modelStatsLabel_->setWordWrap(true);
     layout->addWidget(modelStatsLabel_);
@@ -215,16 +228,85 @@ bool MainWindow::loadModel(const QString &filePath)
         return false;
     }
 
-    QString errorMessage;
-    const QString suffix = QFileInfo(filePath).suffix();
-    const bool loaded = suffix.compare("3mf", Qt::CaseInsensitive) == 0
-        ? modelViewport_->load3mfFile(filePath, &errorMessage)
-        : modelViewport_->loadStlFile(filePath, &errorMessage);
+    if (modelImportInProgress_) {
+        statusBar()->showMessage("A model import is already in progress", 4000);
+        return false;
+    }
 
-    if (!loaded) {
+    modelImportInProgress_ = true;
+    const QFileInfo fileInfo(filePath);
+    statusBar()->showMessage(QString("Importing %1…").arg(fileInfo.fileName()));
+
+    const bool is3mf = fileInfo.suffix().compare("3mf", Qt::CaseInsensitive) == 0;
+    QPointer<MainWindow> guardedWindow(this);
+
+    // File parsing and mesh construction run away from the GUI thread. The
+    // viewport is updated later on the GUI thread after the mesh is validated.
+    QThreadPool::globalInstance()->start(QRunnable::create(
+        [guardedWindow, filePath, is3mf]() {
+            vtkSmartPointer<vtkPolyData> mesh;
+            QString dimensionUnit = is3mf ? "mm" : "model units";
+            QString errorMessage;
+
+            try {
+                if (is3mf) {
+                    mesh = ThreeMfImporter::load(filePath, &errorMessage);
+                } else {
+                    const QByteArray utf8Path = filePath.toUtf8();
+                    vtkNew<vtkSTLReader> reader;
+                    reader->SetFileName(utf8Path.constData());
+                    reader->MergingOn();
+                    reader->Update();
+
+                    mesh = vtkSmartPointer<vtkPolyData>::New();
+                    mesh->DeepCopy(reader->GetOutput());
+                }
+            } catch (const std::exception &exception) {
+                errorMessage = QString("The model could not be imported: %1")
+                    .arg(QString::fromUtf8(exception.what()));
+            } catch (...) {
+                errorMessage = "The model could not be imported because an unknown error occurred.";
+            }
+
+            if (!guardedWindow)
+                return;
+
+            QMetaObject::invokeMethod(
+                guardedWindow.data(),
+                [guardedWindow, filePath, mesh, dimensionUnit, errorMessage]() {
+                    if (guardedWindow)
+                        guardedWindow->finishModelLoad(filePath, mesh.GetPointer(), dimensionUnit, errorMessage);
+                },
+                Qt::QueuedConnection
+            );
+        }
+    ));
+
+    return true;
+}
+
+void MainWindow::finishModelLoad(
+    const QString &filePath,
+    vtkPolyData *mesh,
+    const QString &dimensionUnit,
+    const QString &importError)
+{
+    modelImportInProgress_ = false;
+
+    QString errorMessage = importError;
+    if (mesh == nullptr && errorMessage.isEmpty())
+        errorMessage = "The file did not contain a readable triangle mesh.";
+
+    if (mesh == nullptr) {
         QMessageBox::warning(this, "Could not open model", errorMessage);
         statusBar()->showMessage("Model import failed", 5000);
-        return false;
+        return;
+    }
+
+    if (!modelViewport_->displayImportedModel(mesh, dimensionUnit, &errorMessage)) {
+        QMessageBox::warning(this, "Could not open model", errorMessage);
+        statusBar()->showMessage("Model import failed", 5000);
+        return;
     }
 
     const QFileInfo fileInfo(filePath);
@@ -232,7 +314,6 @@ bool MainWindow::loadModel(const QString &filePath)
     modelStatsLabel_->setText(modelViewport_->modelSummary());
     modelStatusLabel_->setText(fileInfo.fileName());
     statusBar()->showMessage(QString("Loaded %1").arg(fileInfo.fileName()), 5000);
-    return true;
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent *event)
