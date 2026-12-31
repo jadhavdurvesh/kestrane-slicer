@@ -239,14 +239,6 @@ void ModelViewport::createActorForObject(const SceneObject &object)
 
     auto actor = vtkSmartPointer<vtkActor>::New();
     actor->SetMapper(mapper);
-    // Keep rotation and scaling centred on the mesh rather than its file origin.
-    double meshBounds[6]{};
-    object.mesh->GetBounds(meshBounds);
-    actor->SetOrigin(
-        (meshBounds[0] + meshBounds[1]) * 0.5,
-        (meshBounds[2] + meshBounds[3]) * 0.5,
-        (meshBounds[4] + meshBounds[5]) * 0.5
-    );
     actor->GetProperty()->SetColor(0.72, 0.78, 0.86);
     actor->GetProperty()->SetAmbient(0.18);
     actor->GetProperty()->SetDiffuse(0.78);
@@ -264,6 +256,12 @@ void ModelViewport::applyObjectTransform(const SceneObject &object)
     if (!actor)
         return;
 
+    double bounds[6]{};
+    object.mesh->GetBounds(bounds);
+    const double pivotX = (bounds[0] + bounds[1]) * 0.5;
+    const double pivotY = (bounds[2] + bounds[3]) * 0.5;
+    const double pivotZ = (bounds[4] + bounds[5]) * 0.5;
+
     vtkNew<vtkTransform> transform;
     transform->PreMultiply();
     transform->Translate(
@@ -276,6 +274,8 @@ void ModelViewport::applyObjectTransform(const SceneObject &object)
         object.transform.position.y,
         object.transform.position.z
     );
+    // Compose T(offset) * T(position) * T(pivot) * R * S * T(-pivot).
+    transform->Translate(pivotX, pivotY, pivotZ);
     transform->RotateZ(object.transform.rotation.z);
     transform->RotateY(object.transform.rotation.y);
     transform->RotateX(object.transform.rotation.x);
@@ -284,6 +284,7 @@ void ModelViewport::applyObjectTransform(const SceneObject &object)
         object.transform.scale.y,
         object.transform.scale.z
     );
+    transform->Translate(-pivotX, -pivotY, -pivotZ);
 
     actor->SetUserTransform(transform);
     actor->SetVisibility(object.visible ? 1 : 0);
