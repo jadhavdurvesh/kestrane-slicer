@@ -289,7 +289,7 @@ QWidget *MainWindow::createInspector()
     });
 
     connect(duplicateButton_, &QPushButton::clicked, this, [this]() {
-        if (!modelViewport_->duplicateSelectedObject())
+        if (modelViewport_->duplicateSelectedObject().isEmpty())
             return;
         refreshSceneControls();
     });
