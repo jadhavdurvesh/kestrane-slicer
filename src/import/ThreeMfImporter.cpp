@@ -269,6 +269,8 @@ QVector<ImportedModel> ThreeMfImporter::loadObjects(
 
             ImportedModel imported;
             imported.name = QString("%1 · Object %2").arg(QFileInfo(filePath).completeBaseName()).arg(buildItemIndex + 1);
+            imported.dimensionUnit = "mm";
+            imported.unitToMillimetres = 1.0;
             imported.mesh = mesh;
             importedObjects.push_back(imported);
 
