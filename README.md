@@ -4,9 +4,9 @@ A Windows-first desktop application for preparing 3D models for FDM printing.
 
 **Product direction:** a premium dark desktop experience built on mature open-source geometry and file-format foundations.
 
-## Status: v0.5.0 — printer and print profiles
+## Status: v0.6.0 — external slicing process foundation
 
-Kestrane uses **Qt 6** for the desktop UI, **VTK** for 3D rendering and STL parsing, and **lib3mf** for 3MF package import. Kestrane owns the scene document, profile library, object workflow and transforms; the libraries provide geometry and file-format infrastructure.
+Kestrane uses **Qt 6** for the desktop UI, **VTK** for 3D rendering and STL parsing, and **lib3mf** for 3MF package import. Kestrane owns the scene document, profile library, object workflow, transforms and slicing-job lifecycle; the libraries provide geometry and file-format infrastructure.
 
 ### Implemented
 
@@ -33,7 +33,10 @@ Kestrane uses **Qt 6** for the desktop UI, **VTK** for 3D rendering and STL pars
 - Build-volume validation checks transformed mesh bounds against bed width, bed depth and maximum height
 - Explicit STL unit selection (mm, cm, inches or metres); unknown STL units are never silently assumed to be millimetres
 - Scene-document, profile/build-volume, and slicing-process runner regression tests
-- Engine-neutral asynchronous process runner for a future external slicer
+- Engine-neutral asynchronous external-process runner using QProcess
+- Separate stdout/stderr line capture, process exit validation, expected-output verification and cancellation
+- Fake-engine regression tests for success, non-zero exit, missing output and cancellation
+- Slicing-engine evaluation record with an OrcaSlicer CLI prototype recommendation pending legal and Windows validation
 
 ### Current limitations
 
@@ -43,6 +46,7 @@ Kestrane uses **Qt 6** for the desktop UI, **VTK** for 3D rendering and STL pars
 - Built-in filament temperatures and process values are generic starting presets. Calibrate them for the actual printer, material and supplier before using them for a print.
 - 3MF build items are separate scene objects, but nested components within a single build item remain combined into that item's mesh.
 - Per-face colours, material assignments, textures and beam-lattice visualization are not implemented.
+- No real slicing engine is selected, configured or bundled. The process runner is only an integration foundation; it does not slice models.
 - Slicing, toolpath preview and G-code export are not implemented.
 - Installer packaging and Qt platform-plugin deployment remain future work.
 
@@ -56,7 +60,13 @@ profiles/profile-library.json
 
 The JSON document uses schema version 1 and stores printer, filament and process profiles together with the selected profile IDs. Writes use `QSaveFile` so an interrupted save does not replace the previous library with a partially written file.
 
-The `+` buttons beside the three selectors create custom profiles. The JSON file can also be backed up or edited manually while Kestrane is closed. Invalid JSON or unsupported schema versions are rejected; the in-memory built-in presets are retained.
+The `+`, **Edit** and **Delete** controls beside the three selectors manage custom profiles. The last profile in each category is protected from deletion. The JSON file can also be backed up or edited manually while Kestrane is closed. Invalid JSON or unsupported schema versions are rejected; the in-memory built-in presets are retained.
+
+## External slicing process foundation
+
+Kestrane currently provides a generic asynchronous `QProcess` runner. It captures stdout and stderr, passes arguments without a shell, supports cancellation, and checks process exit status and expected output files.
+
+No slicing engine is bundled or invoked yet. OrcaSlicer is the first CLI prototype candidate, with PrusaSlicer retained as an alternative. Both, along with CuraEngine, currently report AGPL-3.0. See `docs/SLICING_ENGINE_EVALUATION.md` for the comparison and the licence/distribution gate. The Slice button remains disabled until a real adapter has passed Windows integration and G-code validation tests.
 
 ## Open-source foundations
 
