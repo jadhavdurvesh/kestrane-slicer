@@ -10,7 +10,8 @@ QString SceneDocument::addObject(
     vtkPolyData *mesh,
     const SceneVector3 &originOffset,
     const QString &dimensionUnit,
-    double unitToMillimetres)
+    double unitToMillimetres,
+    bool unitChoiceRequired)
 {
     if (mesh == nullptr || mesh->GetNumberOfPoints() == 0 ||
         mesh->GetNumberOfPolys() == 0) {
@@ -25,6 +26,7 @@ QString SceneDocument::addObject(
     object.name = name.trimmed().isEmpty() ? QString("Object %1").arg(objects_.size() + 1) : name.trimmed();
     object.dimensionUnit = dimensionUnit;
     object.unitToMillimetres = unitToMillimetres;
+    object.unitChoiceRequired = unitChoiceRequired;
     object.mesh = mesh;
     object.originOffset = originOffset;
     objects_.push_back(object);
