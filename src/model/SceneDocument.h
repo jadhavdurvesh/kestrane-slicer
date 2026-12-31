@@ -24,21 +24,21 @@ struct SceneObject
 {
     QString id;
     QString name;
+    QString dimensionUnit{"model units"};
     vtkSmartPointer<vtkPolyData> mesh;
     SceneVector3 originOffset{};
     SceneTransform transform{};
     bool visible{true};
 };
 
-// Kestrane-owned scene state. Mesh data is shared by duplicates; per-instance
-// transforms, visibility and names are stored independently.
 class SceneDocument final
 {
 public:
     QString addObject(
         const QString &name,
         vtkPolyData *mesh,
-        const SceneVector3 &originOffset = {}
+        const SceneVector3 &originOffset = {},
+        const QString &dimensionUnit = "model units"
     );
 
     QString duplicateObject(const QString &objectId);
