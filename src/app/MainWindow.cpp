@@ -28,6 +28,7 @@
 #include <QPushButton>
 #include <QRunnable>
 #include <QSignalBlocker>
+#include <QScrollArea>
 #include <QStatusBar>
 #include <QUuid>
 #include <QStringList>
@@ -188,7 +189,8 @@ QWidget *MainWindow::createViewport()
     layout->addWidget(viewportFrame, 1);
 
     auto *status = new QHBoxLayout;
-    status->addWidget(makeLabel("REFERENCE PLATE  ·  220 × 220 UNITS", "Muted"));
+    buildPlateStatusLabel_ = makeLabel("REFERENCE PLATE  ·  220 × 220 MM", "Muted");
+    status->addWidget(buildPlateStatusLabel_);
     status->addStretch();
     modelStatusLabel_ = makeLabel("No models loaded", "Muted");
     status->addWidget(modelStatusLabel_);
@@ -584,7 +586,14 @@ QWidget *MainWindow::createInspector()
 
     refreshProfileControls();
     refreshSceneControls();
-    return panel;
+
+    auto *scrollArea = new QScrollArea;
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scrollArea->setWidget(panel);
+    scrollArea->setFixedWidth(342);
+    return scrollArea;
 }
 
 void MainWindow::openModelDialog()
@@ -875,6 +884,14 @@ void MainWindow::refreshProfileControls()
                 .arg(profile->maxHeightMm, 0, 'f', 0)
                 .arg(profile->nozzleDiameterMm, 0, 'f', 1)
         );
+        if (buildPlateStatusLabel_ != nullptr) {
+            buildPlateStatusLabel_->setText(
+                QString("REFERENCE PLATE  ·  %1 × %2 MM  ·  MAX Z %3 MM")
+                    .arg(profile->bedWidthMm, 0, 'f', 0)
+                    .arg(profile->bedDepthMm, 0, 'f', 0)
+                    .arg(profile->maxHeightMm, 0, 'f', 0)
+            );
+        }
     }
 
     if (const FilamentProfile *profile = profileCatalog_.selectedFilament()) {
