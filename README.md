@@ -32,7 +32,8 @@ Kestrane uses **Qt 6** for the desktop UI, **VTK** for 3D rendering and STL pars
 - Printer profile updates the reference build plate dimensions
 - Build-volume validation checks transformed mesh bounds against bed width, bed depth and maximum height
 - Explicit STL unit selection (mm, cm, inches or metres); unknown STL units are never silently assumed to be millimetres
-- Scene-document and profile/build-volume regression tests
+- Scene-document, profile/build-volume, and slicing-process runner regression tests
+- Engine-neutral asynchronous process runner for a future external slicer
 
 ### Current limitations
 
@@ -141,6 +142,12 @@ Default VTK trackball-camera controls:
 6. Do not infer STL units; require an explicit scale/profile decision.
 7. Keep failed imports from replacing the last valid scene.
 8. Validate build-volume changes against the selected printer profile.
+
+## External slicing process foundation
+
+Kestrane includes an engine-neutral `QProcess` runner that captures stdout/stderr, supports cancellation and checks output files. No actual slicing engine is configured or bundled yet. The Slice button remains disabled until a real adapter is tested.
+
+See `docs/SLICING_ENGINE_EVALUATION.md` for the comparison and prototype decision.
 
 ## Slicing-engine strategy
 
