@@ -25,7 +25,8 @@ Kestrane uses **Qt 6** for the desktop UI, **VTK** for 3D rendering and STL pars
 - Duplicates share mesh data but keep independent transforms
 - Printer, filament and process profile selectors
 - Generic starter profiles for two rectangular build volumes, PLA/PETG/ABS filaments and Standard/Fine/Draft processes
-- Add and persist custom printer, filament and process profiles
+- Add, edit and delete custom printer, filament and process profiles
+- Protect the last profile in each category and roll back in-memory changes if an atomic save fails
 - Versioned JSON profile library with atomic file replacement
 - Last-used printer, filament and process profile selections are saved
 - Printer profile updates the reference build plate dimensions
