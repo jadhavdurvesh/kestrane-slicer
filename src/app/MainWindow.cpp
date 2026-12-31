@@ -110,8 +110,17 @@ MainWindow::MainWindow(QWidget *parent)
     connect(openAction, &QAction::triggered, this, &MainWindow::openModelDialog);
     addAction(openAction);
 
-    if (const PrinterProfile *printer = profileCatalog_.selectedPrinter())
+    if (const PrinterProfile *printer = profileCatalog_.selectedPrinter()) {
         modelViewport_->setBuildVolume(printer->bedWidthMm, printer->bedDepthMm);
+        if (buildPlateStatusLabel_ != nullptr) {
+            buildPlateStatusLabel_->setText(
+                QString("REFERENCE PLATE  ·  %1 × %2 MM  ·  MAX Z %3 MM")
+                    .arg(printer->bedWidthMm, 0, 'f', 0)
+                    .arg(printer->bedDepthMm, 0, 'f', 0)
+                    .arg(printer->maxHeightMm, 0, 'f', 0)
+            );
+        }
+    }
     if (!profilesLoaded)
         statusBar()->showMessage(QString("Profile library warning: %1").arg(profileLoadError));
     else
@@ -1101,6 +1110,14 @@ void MainWindow::refreshProfileControls()
                 .arg(profile->maxHeightMm, 0, 'f', 0)
                 .arg(profile->nozzleDiameterMm, 0, 'f', 1)
         );
+        if (buildPlateStatusLabel_ != nullptr) {
+            buildPlateStatusLabel_->setText(
+                QString("REFERENCE PLATE  ·  %1 × %2 MM  ·  MAX Z %3 MM")
+                    .arg(profile->bedWidthMm, 0, 'f', 0)
+                    .arg(profile->bedDepthMm, 0, 'f', 0)
+                    .arg(profile->maxHeightMm, 0, 'f', 0)
+            );
+        }
         if (buildPlateStatusLabel_ != nullptr) {
             buildPlateStatusLabel_->setText(
                 QString("REFERENCE PLATE  ·  %1 × %2 MM  ·  MAX Z %3 MM")
