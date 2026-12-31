@@ -19,15 +19,14 @@
 #include <vtkRenderWindowInteractor.h>
 #include <vtkTransform.h>
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 ModelViewport::ModelViewport(QWidget *parent)
     : QWidget(parent),
       renderWindow_(vtkSmartPointer<vtkGenericOpenGLRenderWindow>::New()),
-      renderer_(vtkSmartPointer<vtkRenderer>::New()),
-      modelData_(vtkSmartPointer<vtkPolyData>::New()),
-      modelMapper_(vtkSmartPointer<vtkPolyDataMapper>::New()),
-      modelActor_(vtkSmartPointer<vtkActor>::New())
+      renderer_(vtkSmartPointer<vtkRenderer>::New())
 {
     auto *stack = new QStackedLayout(this);
     stack->setContentsMargins(0, 0, 0, 0);
@@ -55,16 +54,6 @@ ModelViewport::ModelViewport(QWidget *parent)
     renderWindow_->AddRenderer(renderer_);
 
     createReferenceBuildPlate();
-
-    modelMapper_->ScalarVisibilityOff();
-    modelActor_->SetMapper(modelMapper_);
-    modelActor_->GetProperty()->SetColor(0.72, 0.78, 0.86);
-    modelActor_->GetProperty()->SetAmbient(0.18);
-    modelActor_->GetProperty()->SetDiffuse(0.78);
-    modelActor_->GetProperty()->SetSpecular(0.28);
-    modelActor_->GetProperty()->SetSpecularPower(36.0);
-    modelActor_->VisibilityOff();
-    renderer_->AddActor(modelActor_);
 
     auto style = vtkSmartPointer<vtkInteractorStyleTrackballCamera>::New();
     if (auto *interactor = vtkWidget_->interactor()) {
@@ -133,28 +122,17 @@ void ModelViewport::createReferenceBuildPlate()
     renderer_->AddActor(gridActor);
 }
 
-bool ModelViewport::displayImportedModel(
-    vtkPolyData *data,
-    const QString &dimensionUnit,
-    QString *errorMessage)
+bool ModelViewport::isValidMesh(vtkPolyData *mesh, QString *errorMessage) const
 {
-    return displayModel(data, dimensionUnit, errorMessage);
-}
-
-bool ModelViewport::displayModel(
-    vtkPolyData *output,
-    const QString &dimensionUnit,
-    QString *errorMessage)
-{
-    if (output == nullptr || output->GetNumberOfPoints() == 0 ||
-        output->GetNumberOfPolys() == 0) {
+    if (mesh == nullptr || mesh->GetNumberOfPoints() == 0 ||
+        mesh->GetNumberOfPolys() == 0) {
         if (errorMessage != nullptr)
-            *errorMessage = "The file did not contain a readable triangle mesh.";
+            *errorMessage = "The imported item does not contain a triangle mesh.";
         return false;
     }
 
     double bounds[6]{};
-    output->GetBounds(bounds);
+    mesh->GetBounds(bounds);
     for (double bound : bounds) {
         if (!std::isfinite(bound)) {
             if (errorMessage != nullptr)
@@ -162,68 +140,315 @@ bool ModelViewport::displayModel(
             return false;
         }
     }
+    return true;
+}
 
-    // Deep-copy only after validation, so a failed import never replaces the
-    // last valid model already displayed in the viewport.
-    modelData_->DeepCopy(output);
-    modelMapper_->SetInputData(modelData_);
+bool ModelViewport::addImportedModels(
+    const QVector<ImportedModel> &models,
+    const QString &dimensionUnit,
+    QString *errorMessage)
+{
+    if (models.isEmpty()) {
+        if (errorMessage != nullptr)
+            *errorMessage = "The import did not produce any model objects.";
+        return false;
+    }
 
-    const double centerX = (bounds[0] + bounds[1]) * 0.5;
-    const double centerY = (bounds[2] + bounds[3]) * 0.5;
-    const double bottomZ = bounds[4];
+    double incomingBounds[6]{
+        std::numeric_limits<double>::max(),
+        std::numeric_limits<double>::lowest(),
+        std::numeric_limits<double>::max(),
+        std::numeric_limits<double>::lowest(),
+        std::numeric_limits<double>::max(),
+        std::numeric_limits<double>::lowest()
+    };
 
-    vtkNew<vtkTransform> placement;
-    placement->Translate(-centerX, -centerY, -bottomZ);
-    modelActor_->SetUserTransform(placement);
-    modelActor_->VisibilityOn();
+    for (const ImportedModel &model : models) {
+        if (!isValidMesh(model.mesh, errorMessage))
+            return false;
 
-    vertexCount_ = static_cast<qlonglong>(modelData_->GetNumberOfPoints());
-    triangleCount_ = static_cast<qlonglong>(modelData_->GetNumberOfPolys());
-    sizeX_ = bounds[1] - bounds[0];
-    sizeY_ = bounds[3] - bounds[2];
-    sizeZ_ = bounds[5] - bounds[4];
+        double bounds[6]{};
+        model.mesh->GetBounds(bounds);
+        incomingBounds[0] = std::min(incomingBounds[0], bounds[0]);
+        incomingBounds[1] = std::max(incomingBounds[1], bounds[1]);
+        incomingBounds[2] = std::min(incomingBounds[2], bounds[2]);
+        incomingBounds[3] = std::max(incomingBounds[3], bounds[3]);
+        incomingBounds[4] = std::min(incomingBounds[4], bounds[4]);
+        incomingBounds[5] = std::max(incomingBounds[5], bounds[5]);
+    }
+
+    SceneVector3 originOffset{};
+    if (scene_.isEmpty()) {
+        originOffset.x = -(incomingBounds[0] + incomingBounds[1]) * 0.5;
+        originOffset.y = -(incomingBounds[2] + incomingBounds[3]) * 0.5;
+        originOffset.z = -incomingBounds[4];
+    } else {
+        double existingBounds[6]{
+            std::numeric_limits<double>::max(),
+            std::numeric_limits<double>::lowest(),
+            std::numeric_limits<double>::max(),
+            std::numeric_limits<double>::lowest(),
+            std::numeric_limits<double>::max(),
+            std::numeric_limits<double>::lowest()
+        };
+
+        for (const SceneObject &object : scene_.objects()) {
+            auto actor = actors_.value(object.id);
+            if (!actor)
+                continue;
+            double bounds[6]{};
+            actor->GetBounds(bounds);
+            existingBounds[0] = std::min(existingBounds[0], bounds[0]);
+            existingBounds[1] = std::max(existingBounds[1], bounds[1]);
+            existingBounds[2] = std::min(existingBounds[2], bounds[2]);
+            existingBounds[3] = std::max(existingBounds[3], bounds[3]);
+            existingBounds[4] = std::min(existingBounds[4], bounds[4]);
+            existingBounds[5] = std::max(existingBounds[5], bounds[5]);
+        }
+
+        const double existingCenterY = (existingBounds[2] + existingBounds[3]) * 0.5;
+        const double incomingCenterY = (incomingBounds[2] + incomingBounds[3]) * 0.5;
+        originOffset.x = existingBounds[1] + 20.0 - incomingBounds[0];
+        originOffset.y = existingCenterY - incomingCenterY;
+        originOffset.z = -incomingBounds[4];
+    }
+
+    for (const ImportedModel &model : models) {
+        const QString id = scene_.addObject(model.name, model.mesh, originOffset);
+        const SceneObject *object = scene_.find(id);
+        if (object == nullptr) {
+            if (errorMessage != nullptr)
+                *errorMessage = "Kestrane could not add an imported mesh to the scene.";
+            return false;
+        }
+        createActorForObject(*object);
+        selectedObjectId_ = id;
+    }
+
     dimensionUnit_ = dimensionUnit;
-
     emptyState_->hide();
-    resetCamera();
+    updateSelectionAppearance();
+    fitToView();
+    return true;
+}
+
+void ModelViewport::createActorForObject(const SceneObject &object)
+{
+    auto mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+    mapper->SetInputData(object.mesh);
+    mapper->ScalarVisibilityOff();
+
+    auto actor = vtkSmartPointer<vtkActor>::New();
+    actor->SetMapper(mapper);
+    actor->GetProperty()->SetColor(0.72, 0.78, 0.86);
+    actor->GetProperty()->SetAmbient(0.18);
+    actor->GetProperty()->SetDiffuse(0.78);
+    actor->GetProperty()->SetSpecular(0.28);
+    actor->GetProperty()->SetSpecularPower(36.0);
+
+    renderer_->AddActor(actor);
+    actors_.insert(object.id, actor);
+    applyObjectTransform(object);
+}
+
+void ModelViewport::applyObjectTransform(const SceneObject &object)
+{
+    auto actor = actors_.value(object.id);
+    if (!actor)
+        return;
+
+    vtkNew<vtkTransform> transform;
+    transform->PreMultiply();
+    transform->Translate(
+        object.originOffset.x,
+        object.originOffset.y,
+        object.originOffset.z
+    );
+    transform->Translate(
+        object.transform.position.x,
+        object.transform.position.y,
+        object.transform.position.z
+    );
+    transform->RotateZ(object.transform.rotation.z);
+    transform->RotateY(object.transform.rotation.y);
+    transform->RotateX(object.transform.rotation.x);
+    transform->Scale(
+        object.transform.scale.x,
+        object.transform.scale.y,
+        object.transform.scale.z
+    );
+
+    actor->SetUserTransform(transform);
+    actor->SetVisibility(object.visible ? 1 : 0);
+}
+
+int ModelViewport::objectCount() const
+{
+    return scene_.count();
+}
+
+const QVector<SceneObject> &ModelViewport::sceneObjects() const
+{
+    return scene_.objects();
+}
+
+const SceneObject *ModelViewport::findObject(const QString &objectId) const
+{
+    return scene_.find(objectId);
+}
+
+QString ModelViewport::selectedObjectId() const
+{
+    return selectedObjectId_;
+}
+
+bool ModelViewport::selectObject(const QString &objectId)
+{
+    if (scene_.find(objectId) == nullptr)
+        return false;
+
+    selectedObjectId_ = objectId;
+    updateSelectionAppearance();
+    return true;
+}
+
+QString ModelViewport::duplicateSelectedObject()
+{
+    const QString duplicateId = scene_.duplicateObject(selectedObjectId_);
+    if (duplicateId.isEmpty())
+        return {};
+
+    const SceneObject *object = scene_.find(duplicateId);
+    if (object == nullptr)
+        return {};
+
+    createActorForObject(*object);
+    selectedObjectId_ = duplicateId;
+    updateSelectionAppearance();
+    fitToView();
+    return duplicateId;
+}
+
+bool ModelViewport::deleteSelectedObject()
+{
+    if (selectedObjectId_.isEmpty())
+        return false;
+
+    const QString removedId = selectedObjectId_;
+    auto actor = actors_.value(removedId);
+    if (actor)
+        renderer_->RemoveActor(actor);
+
+    actors_.remove(removedId);
+    if (!scene_.removeObject(removedId))
+        return false;
+
+    selectedObjectId_.clear();
+    if (!scene_.isEmpty())
+        selectedObjectId_ = scene_.objects().last().id;
+
+    if (scene_.isEmpty())
+        emptyState_->show();
+
+    updateSelectionAppearance();
+    fitToView();
+    return true;
+}
+
+bool ModelViewport::renameSelectedObject(const QString &name)
+{
+    return scene_.renameObject(selectedObjectId_, name);
+}
+
+bool ModelViewport::setSelectedObjectVisible(bool visible)
+{
+    if (!scene_.setVisible(selectedObjectId_, visible))
+        return false;
+
+    const SceneObject *object = scene_.find(selectedObjectId_);
+    if (object != nullptr)
+        applyObjectTransform(*object);
+
+    return true;
+}
+
+bool ModelViewport::setSelectedTransform(const SceneTransform &transform)
+{
+    if (!scene_.setTransform(selectedObjectId_, transform))
+        return false;
+
+    const SceneObject *object = scene_.find(selectedObjectId_);
+    if (object != nullptr)
+        applyObjectTransform(*object);
+
     return true;
 }
 
 QString ModelViewport::modelSummary() const
 {
-    return QString("%1 vertices\n%2 triangles\nBounding box: %3 × %4 × %5 %6")
-        .arg(vertexCount_)
-        .arg(triangleCount_)
-        .arg(sizeX_, 0, 'f', 2)
-        .arg(sizeY_, 0, 'f', 2)
-        .arg(sizeZ_, 0, 'f', 2)
+    const SceneObject *selected = scene_.find(selectedObjectId_);
+    if (selected == nullptr)
+        return QString("%1 object(s) in scene").arg(scene_.count());
+
+    return QString(
+        "%1 object(s) in scene\n%2 vertices\n%3 triangles\n"
+        "Size: %4 × %5 × %6 %7"
+    )
+        .arg(scene_.count())
+        .arg(selected->mesh->GetNumberOfPoints())
+        .arg(selected->mesh->GetNumberOfPolys())
+        .arg(selected->mesh->GetBounds()[1] - selected->mesh->GetBounds()[0], 0, 'f', 2)
+        .arg(selected->mesh->GetBounds()[3] - selected->mesh->GetBounds()[2], 0, 'f', 2)
+        .arg(selected->mesh->GetBounds()[5] - selected->mesh->GetBounds()[4], 0, 'f', 2)
         .arg(dimensionUnit_);
 }
 
 void ModelViewport::clearModel()
 {
-    modelMapper_->SetInputData(nullptr);
-    modelActor_->VisibilityOff();
-    vertexCount_ = 0;
-    triangleCount_ = 0;
-    sizeX_ = 0.0;
-    sizeY_ = 0.0;
-    sizeZ_ = 0.0;
+    for (auto actor : actors_)
+        renderer_->RemoveActor(actor);
+
+    actors_.clear();
+    scene_.clear();
+    selectedObjectId_.clear();
     emptyState_->show();
     resetCamera();
 }
 
+void ModelViewport::fitToView()
+{
+    resetCamera();
+}
+
+void ModelViewport::updateSelectionAppearance()
+{
+    for (const SceneObject &object : scene_.objects()) {
+        auto actor = actors_.value(object.id);
+        if (!actor)
+            continue;
+
+        if (object.id == selectedObjectId_) {
+            actor->GetProperty()->SetColor(0.86, 0.91, 1.0);
+            actor->GetProperty()->SetEdgeVisibility(1);
+            actor->GetProperty()->SetEdgeColor(0.38, 0.62, 0.96);
+            actor->GetProperty()->SetLineWidth(1.3);
+        } else {
+            actor->GetProperty()->SetColor(0.72, 0.78, 0.86);
+            actor->GetProperty()->SetEdgeVisibility(0);
+        }
+
+        actor->SetVisibility(object.visible ? 1 : 0);
+    }
+
+    if (vtkWidget_ != nullptr && vtkWidget_->isValid())
+        renderWindow_->Render();
+}
+
 void ModelViewport::resetCamera()
 {
-    auto *camera = renderer_->GetActiveCamera();
-    camera->SetPosition(310.0, -360.0, 300.0);
-    camera->SetFocalPoint(0.0, 0.0, 35.0);
-    camera->SetViewUp(0.0, 0.0, 1.0);
-    camera->SetViewAngle(30.0);
     renderer_->ResetCamera();
     renderer_->ResetCameraClippingRange();
 
-    // Avoid rendering before QOpenGLWidget has created its context.
     if (vtkWidget_ != nullptr && vtkWidget_->isValid())
         renderWindow_->Render();
 }
