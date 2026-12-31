@@ -4,14 +4,14 @@ A Windows-first desktop application for preparing 3D models for FDM printing.
 
 **Product direction:** a premium dark desktop experience built on mature open-source geometry and file-format foundations.
 
-## Status: v0.4.0 — multi-object model workspace
+## Status: v0.5.0 — printer and print profiles
 
-Kestrane uses **Qt 6** for the desktop UI, **VTK** for 3D rendering and STL parsing, and **lib3mf** for 3MF package import. Kestrane owns the scene document, object workflow and transforms; the libraries provide geometry and file-format infrastructure.
+Kestrane uses **Qt 6** for the desktop UI, **VTK** for 3D rendering and STL parsing, and **lib3mf** for 3MF package import. Kestrane owns the scene document, profile library, object workflow and transforms; the libraries provide geometry and file-format infrastructure.
 
 ### Implemented
 
 - C++20 / Qt 6 desktop application shell
-- VTK-powered Qt OpenGL viewport and reference build plate
+- VTK-powered Qt OpenGL viewport and profile-sized reference build plate
 - ASCII and binary STL import through VTK
 - 3MF build-item import through lib3mf
 - Separate scene object for each 3MF build item; nested components are expanded with their transforms applied
@@ -23,20 +23,39 @@ Kestrane uses **Qt 6** for the desktop UI, **VTK** for 3D rendering and STL pars
 - Duplicate, rename, hide/show and delete object actions
 - Non-destructive per-object position, rotation and scale controls
 - Duplicates share mesh data but keep independent transforms
-- Imported groups retain their relative 3MF placement; additional imports are positioned beside the current scene
-- Per-object units, vertex/triangle counts and transformed bounds
-- Scene document tests for object lifecycle, transform storage, duplication and visibility
-- Windows GitHub Actions Release build and test workflow
+- Printer, filament and process profile selectors
+- Generic starter profiles for two rectangular build volumes, PLA/PETG/ABS filaments and Standard/Fine/Draft processes
+- Add, edit and delete custom printer, filament and process profiles
+- Protect the last profile in each category and roll back in-memory changes if an atomic save fails
+- Versioned JSON profile library with atomic file replacement
+- Last-used printer, filament and process profile selections are saved
+- Printer profile updates the reference build plate dimensions
+- Build-volume validation checks transformed mesh bounds against bed width, bed depth and maximum height
+- Explicit STL unit selection (mm, cm, inches or metres); unknown STL units are never silently assumed to be millimetres
+- Scene-document and profile/build-volume regression tests
 
 ### Current limitations
 
-- Nested components inside one 3MF build item are combined into that build item's mesh; individual nested component selection is not yet available.
+- The reference bed uses a rectangular outline; irregular bed shapes and exclusion zones are not supported.
+- Build-volume checks use the transformed mesh bounding box, which is conservative for rotated non-box-shaped geometry.
+- Printer, filament and process profiles currently provide configuration data and UI selection; they do not yet configure a slicing engine.
+- Built-in filament temperatures and process values are generic starting presets. Calibrate them for the actual printer, material and supplier before using them for a print.
+- 3MF build items are separate scene objects, but nested components within a single build item remain combined into that item's mesh.
 - Per-face colours, material assignments, textures and beam-lattice visualization are not implemented.
-- STL files do not define physical units; dimensions are shown as model units and no unit is assumed.
-- The reference plate is illustrative only until a printer profile is selected.
-- Printer, filament and process profiles are not implemented.
 - Slicing, toolpath preview and G-code export are not implemented.
 - Installer packaging and Qt platform-plugin deployment remain future work.
+
+## Profile library
+
+On first launch, Kestrane creates a profile library at Qt's `QStandardPaths::AppConfigLocation`, under:
+
+```text
+profiles/profile-library.json
+```
+
+The JSON document uses schema version 1 and stores printer, filament and process profiles together with the selected profile IDs. Writes use `QSaveFile` so an interrupted save does not replace the previous library with a partially written file.
+
+The `+` buttons beside the three selectors create custom profiles. The JSON file can also be backed up or edited manually while Kestrane is closed. Invalid JSON or unsupported schema versions are rejected; the in-memory built-in presets are retained.
 
 ## Open-source foundations
 
@@ -81,15 +100,16 @@ The Windows workflow:
 - runs on pushes to `main`, pull requests targeting `main` or a feature branch, and manual dispatch;
 - bootstraps the vcpkg commit pinned by the manifest baseline;
 - caches vcpkg binary packages;
-- configures and builds the Release application and scene-document tests;
-- runs CTest and verifies the executable;
-- uploads the Windows build output as an artifact.
+- configures and builds the Release application and test executables;
+- runs CTest, verifies the executable and uploads the Windows build output.
 
 Open the repository's **Actions** tab to inspect build logs and download the `KestraneSlicer-Windows-x64` artifact. It is a CI build output, not a packaged installer.
 
 ## Test the workspace
 
 After a successful build, run `KestraneSlicer.exe`, then open `samples/cube.stl` or a 3MF model. Every 3MF build item appears as a separate object in the Objects list. Select an object to edit its transform, duplicate it, rename it, hide/show it, or delete it.
+
+Choose a printer profile to update the reference bed. Choose a filament and process profile to set the active configuration data. Use **Check build volume** to inspect object fit. For STL, select the physical unit in the Model Units control before expecting a valid fit result.
 
 Default VTK trackball-camera controls:
 - Left mouse drag: orbit
@@ -99,17 +119,17 @@ Default VTK trackball-camera controls:
 
 ## Architecture
 
-- `src/app`: Qt application shell, object inspector and visual theme
+- `src/app`: Qt application shell, object inspector, profile selectors and visual theme
 - `src/model`: Kestrane-owned scene document and per-object transforms
 - `src/viewport`: VTK actors, selection feedback, camera and reference build plate
 - `src/import`: STL and 3MF import adapters
+- `src/profiles`: versioned profile library and build-volume validation
 - `src/geometry`: planned mesh validation and repair
 - `src/slicing`: planned adapter to a mature slicing engine
 - `src/toolpath`: planned preview data structures
 - `src/gcode`: planned output validation and export
-- `src/profiles`: planned printer, filament and process profiles
-- `tests`: scene-document regression tests
-- `docs`: architecture, dependency licensing and roadmap
+- `tests`: scene-document, profile persistence and build-volume regression tests
+- `docs`: architecture, dependency licensing, profile schema and roadmap
 
 ## Engineering rules
 
@@ -120,6 +140,7 @@ Default VTK trackball-camera controls:
 5. Never label placeholder behaviour as a working feature.
 6. Do not infer STL units; require an explicit scale/profile decision.
 7. Keep failed imports from replacing the last valid scene.
+8. Validate build-volume changes against the selected printer profile.
 
 ## Slicing-engine strategy
 

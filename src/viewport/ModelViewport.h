@@ -36,10 +36,12 @@ public:
     bool renameSelectedObject(const QString &name);
     bool setSelectedObjectVisible(bool visible);
     bool setSelectedTransform(const SceneTransform &transform);
+    bool setSelectedUnits(const QString &unitName, double unitToMillimetres);
 
     QString modelSummary() const;
     void clearModel();
     void fitToView();
+    void setBuildVolume(double widthMm, double depthMm);
 
 private:
     void createReferenceBuildPlate();
@@ -54,6 +56,11 @@ private:
 
     vtkSmartPointer<vtkGenericOpenGLRenderWindow> renderWindow_;
     vtkSmartPointer<vtkRenderer> renderer_;
+    vtkSmartPointer<vtkActor> buildPlateActor_;
+    vtkSmartPointer<vtkActor> buildGridActor_;
+    double buildWidthMm_{220.0};
+    double buildDepthMm_{220.0};
+
     SceneDocument scene_;
     QHash<QString, vtkSmartPointer<vtkActor>> actors_;
     QString selectedObjectId_;

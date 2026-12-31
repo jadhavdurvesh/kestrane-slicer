@@ -25,6 +25,8 @@ struct SceneObject
     QString id;
     QString name;
     QString dimensionUnit{"model units"};
+    double unitToMillimetres{0.0};
+    bool unitChoiceRequired{false};
     vtkSmartPointer<vtkPolyData> mesh;
     SceneVector3 originOffset{};
     SceneTransform transform{};
@@ -38,7 +40,9 @@ public:
         const QString &name,
         vtkPolyData *mesh,
         const SceneVector3 &originOffset = {},
-        const QString &dimensionUnit = "model units"
+        const QString &dimensionUnit = "model units",
+        double unitToMillimetres = 0.0,
+        bool unitChoiceRequired = false
     );
 
     QString duplicateObject(const QString &objectId);
@@ -46,6 +50,7 @@ public:
     bool renameObject(const QString &objectId, const QString &name);
     bool setTransform(const QString &objectId, const SceneTransform &transform);
     bool setVisible(const QString &objectId, bool visible);
+    bool setUnits(const QString &objectId, const QString &unitName, double unitToMillimetres);
     void clear();
 
     int count() const;

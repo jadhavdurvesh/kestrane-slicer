@@ -65,6 +65,19 @@ inline constexpr auto stylesheet = R"(
         padding: 6px;
         selection-background-color: #59677B;
     }
+    QScrollBar:vertical {
+        background: #17191D;
+        width: 8px;
+        margin: 2px;
+    }
+    QScrollBar::handle:vertical {
+        background: #454C57;
+        min-height: 28px;
+        border-radius: 4px;
+    }
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+        height: 0px;
+    }
     QListWidget::item {
         padding: 6px 5px;
         border-radius: 4px;
