@@ -40,6 +40,7 @@
 #include <vtkSmartPointer.h>
 #include <vtkSTLReader.h>
 
+#include <cmath>
 #include <exception>
 
 namespace
