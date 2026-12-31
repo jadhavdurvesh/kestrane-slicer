@@ -214,7 +214,7 @@ bool ModelViewport::addImportedModels(
     }
 
     for (const ImportedModel &model : models) {
-        const QString id = scene_.addObject(model.name, model.mesh, originOffset);
+        const QString id = scene_.addObject(model.name, model.mesh, originOffset, dimensionUnit);
         const SceneObject *object = scene_.find(id);
         if (object == nullptr) {
             if (errorMessage != nullptr)
@@ -225,7 +225,6 @@ bool ModelViewport::addImportedModels(
         selectedObjectId_ = id;
     }
 
-    dimensionUnit_ = dimensionUnit;
     emptyState_->hide();
     updateSelectionAppearance();
     fitToView();
@@ -390,17 +389,19 @@ QString ModelViewport::modelSummary() const
     if (selected == nullptr)
         return QString("%1 object(s) in scene").arg(scene_.count());
 
+    double bounds[6]{};
+    selected->mesh->GetBounds(bounds);
     return QString(
-        "%1 object(s) in scene\n%2 vertices\n%3 triangles\n"
+        "%1 object(s) in scene\\n%2 vertices\\n%3 triangles\\n"
         "Size: %4 × %5 × %6 %7"
     )
         .arg(scene_.count())
         .arg(selected->mesh->GetNumberOfPoints())
         .arg(selected->mesh->GetNumberOfPolys())
-        .arg(selected->mesh->GetBounds()[1] - selected->mesh->GetBounds()[0], 0, 'f', 2)
-        .arg(selected->mesh->GetBounds()[3] - selected->mesh->GetBounds()[2], 0, 'f', 2)
-        .arg(selected->mesh->GetBounds()[5] - selected->mesh->GetBounds()[4], 0, 'f', 2)
-        .arg(dimensionUnit_);
+        .arg(bounds[1] - bounds[0], 0, 'f', 2)
+        .arg(bounds[3] - bounds[2], 0, 'f', 2)
+        .arg(bounds[5] - bounds[4], 0, 'f', 2)
+        .arg(selected->dimensionUnit);
 }
 
 void ModelViewport::clearModel()
