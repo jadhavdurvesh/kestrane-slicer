@@ -200,18 +200,33 @@ QWidget *MainWindow::createInspector()
     layout->setContentsMargins(16, 20, 16, 18);
     layout->setSpacing(10);
 
-    layout->addWidget(makeLabel("Print setup", "SectionTitle"));
-    auto *printerButton = makeButton("Select a printer  ▾");
-    printerButton->setEnabled(false);
-    layout->addWidget(printerButton);
+    layout->addWidget(makeLabel("PRINT SETUP", "SectionTitle"));
+    layout->addWidget(makeLabel("PRINTER", "Muted"));
+    printerProfileCombo_ = new QComboBox(panel);
+    layout->addWidget(printerProfileCombo_);
+    printerDetailsLabel_ = makeLabel("", "Muted");
+    printerDetailsLabel_->setWordWrap(true);
+    layout->addWidget(printerDetailsLabel_);
 
-    auto *filamentButton = makeButton("Select filament  ▾");
-    filamentButton->setEnabled(false);
-    layout->addWidget(filamentButton);
+    layout->addWidget(makeLabel("FILAMENT", "Muted"));
+    filamentProfileCombo_ = new QComboBox(panel);
+    layout->addWidget(filamentProfileCombo_);
+    filamentDetailsLabel_ = makeLabel("", "Muted");
+    filamentDetailsLabel_->setWordWrap(true);
+    layout->addWidget(filamentDetailsLabel_);
 
-    auto *processButton = makeButton("Standard quality  ▾");
-    processButton->setEnabled(false);
-    layout->addWidget(processButton);
+    layout->addWidget(makeLabel("PROCESS", "Muted"));
+    processProfileCombo_ = new QComboBox(panel);
+    layout->addWidget(processProfileCombo_);
+    processDetailsLabel_ = makeLabel("", "Muted");
+    processDetailsLabel_->setWordWrap(true);
+    layout->addWidget(processDetailsLabel_);
+
+    buildVolumeCheckButton_ = makeButton("Check build volume");
+    layout->addWidget(buildVolumeCheckButton_);
+    buildVolumeStatusLabel_ = makeLabel("No models to check", "Muted");
+    buildVolumeStatusLabel_->setWordWrap(true);
+    layout->addWidget(buildVolumeStatusLabel_);
 
     auto *separator = new QFrame;
     separator->setFrameShape(QFrame::HLine);
@@ -265,6 +280,15 @@ QWidget *MainWindow::createInspector()
     addAxisInputs("POSITION  ·  imported units", positionInputs_, -100000.0, 100000.0, 1.0, 0.0);
     addAxisInputs("ROTATION  ·  degrees", rotationInputs_, -36000.0, 36000.0, 5.0, 0.0);
     addAxisInputs("SCALE", scaleInputs_, 0.001, 1000.0, 0.1, 1.0);
+
+    layout->addWidget(makeLabel("MODEL UNITS", "Muted"));
+    unitCombo_ = new QComboBox(panel);
+    unitCombo_->addItem("Unspecified — choose units", 0.0);
+    unitCombo_->addItem("Millimetres (mm)", 1.0);
+    unitCombo_->addItem("Centimetres (cm)", 10.0);
+    unitCombo_->addItem("Inches (in)", 25.4);
+    unitCombo_->addItem("Metres (m)", 1000.0);
+    layout->addWidget(unitCombo_);
 
     layout->addWidget(makeLabel("MODEL DETAILS", "Muted"));
     modelNameLabel_ = makeLabel("No model selected");
