@@ -2,41 +2,51 @@
 
 ## Product boundary
 
-Kestrane owns the product experience: application shell, navigation, print workflow, project documents, printer profiles, settings, progress reporting and user-facing diagnostics.
+Kestrane owns the product experience: application shell, navigation, project workflow, scene document, printer profiles, settings, progress reporting and user-facing diagnostics.
 
-Open-source dependencies provide mature infrastructure behind clear boundaries. The UI must not depend directly on slicer-engine internals.
+Open-source dependencies provide mature infrastructure behind clear boundaries. The UI must not depend directly on slicing-engine internals.
 
 ## Current application flow
 
 ```text
 Qt 6 application shell
         |
-        +---- Kestrane workspace and inspector
+        +---- Object inspector and transform controls
         |
         +---- ModelViewport
                   |
-             VTK Qt widget
+             SceneDocument
                   |
-             VTK renderer
+             one scene object
+             per imported instance
                   |
-          +-------+--------+
-          |                |
-       STL reader      ThreeMfImporter
-       (VTK)               |
-                       lib3mf
-            build items, components,
-            transforms and model units
+            +-----+------+
+            |            |
+          STL          3MF
+       VTK reader   lib3mf adapter
+                        |
+                  build items and
+                  nested components
 ```
+
+## Scene document
+
+- `SceneDocument` owns the scene object collection and stable per-session object IDs.
+- Each object references immutable imported mesh data and stores its own name, visibility, display unit, origin offset and editable transform.
+- Duplicates share the original mesh through VTK reference counting but have independent transforms and visibility.
+- A 3MF build item becomes a selectable scene object. Nested components inside a build item are expanded into that item's mesh with component and build-item transforms applied.
+- 3MF coordinates and transforms are normalized to millimetres; STL units remain unspecified and are displayed as model units.
+- The viewport owns one VTK actor per scene object. UI operations update the scene document first and then synchronize the corresponding actor.
+- Scene-document tests exercise object creation, duplication, transform storage, rename, visibility and removal.
 
 ## Current viewport and import
 
-- `ModelViewport` owns the VTK render window, renderer, model actor and reference build plate.
+- `ModelViewport` owns the VTK render window, renderer, scene document, actors and reference build plate.
 - STL parsing is delegated to `vtkSTLReader`; Kestrane does not implement a second STL parser.
 - 3MF package parsing is delegated to lib3mf.
-- `ThreeMfImporter` follows 3MF build items, expands mesh and component objects, applies nested transforms and converts declared model units to millimetres.
-- The current viewport combines imported 3MF build items into one triangle mesh. Per-object editing and material visualization are future work.
-- The model is centred in X/Y and translated so its lowest Z coordinate rests on the reference plate.
-- STL units are unspecified by the file format; dimensions are displayed as model units.
+- Model file parsing runs in a worker thread; scene mutation and VTK actor updates happen on the GUI thread.
+- Failed imports do not replace the existing scene.
+- An imported group is aligned to the reference plate while retaining its internal 3MF build-item placement. Additional imported groups are placed alongside the current scene.
 - The 220 × 220 reference plate is illustrative until printer profiles are implemented.
 
 ## Planned application boundaries
@@ -46,7 +56,7 @@ Qt UI
  |
 Application services / job orchestration
  |------------------------|-----------------------|
-Project & profiles     Model document        Slicing adapter
+Project & profiles     Scene document        Slicing adapter
                            |                       |
                      Import adapters        Selected engine
                      STL / 3MF              (future decision)
@@ -60,9 +70,9 @@ OrcaSlicer and PrusaSlicer are candidates, not yet selected. The first integrati
 
 ## Reliability rules
 
-1. Treat external libraries as pinned dependencies with recorded licences.
-2. Never block the UI thread with long-running import or slicing tasks.
-3. Validate data at boundaries and display actionable errors.
-4. Preserve the last successfully loaded model when a new import fails.
-5. Test against known reference models and compare stable output metadata.
-6. Keep unit handling explicit; do not silently interpret STL coordinates as millimetres.
+1. Keep scene state independent from VTK actor instances.
+2. Preserve source mesh data when editing instance transforms.
+3. Do not discard the previous scene when an import fails.
+4. Normalize 3MF units explicitly; never silently infer STL units.
+5. Keep large file parsing off the UI thread.
+6. Test scene lifecycle, transforms and import behavior with regression fixtures.
