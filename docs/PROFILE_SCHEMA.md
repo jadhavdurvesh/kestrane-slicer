@@ -40,4 +40,4 @@ Kestrane validates profile IDs, required names, dimensions, temperatures, fan pe
 
 Writes use `QSaveFile` to replace the profile document atomically. The built-in profile set remains available in memory when an existing document cannot be loaded.
 
-The application provides `+` controls for creating custom printer, filament and process profiles. Back up the JSON document before manual edits.
+The application provides `+`, **Edit** and **Delete** controls for custom printer, filament and process profiles. The last profile in each category cannot be deleted. Profile edits and removals are rolled back in memory when an atomic save fails. Back up the JSON document before manual edits.
