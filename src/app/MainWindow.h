@@ -72,6 +72,12 @@ private:
     QPushButton *addPrinterProfileButton_{nullptr};
     QPushButton *addFilamentProfileButton_{nullptr};
     QPushButton *addProcessProfileButton_{nullptr};
+    QPushButton *editPrinterProfileButton_{nullptr};
+    QPushButton *editFilamentProfileButton_{nullptr};
+    QPushButton *editProcessProfileButton_{nullptr};
+    QPushButton *deletePrinterProfileButton_{nullptr};
+    QPushButton *deleteFilamentProfileButton_{nullptr};
+    QPushButton *deleteProcessProfileButton_{nullptr};
     QDoubleSpinBox *positionInputs_[3]{};
     QDoubleSpinBox *rotationInputs_[3]{};
     QDoubleSpinBox *scaleInputs_[3]{};
