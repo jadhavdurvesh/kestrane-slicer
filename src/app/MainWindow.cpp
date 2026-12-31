@@ -1,11 +1,13 @@
 #include "MainWindow.h"
 #include "Theme.h"
 #include "import/ThreeMfImporter.h"
+#include "profiles/BuildVolumeValidator.h"
 #include "viewport/ModelViewport.h"
 
 #include <QAction>
 #include <QAbstractItemView>
 #include <QByteArray>
+#include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -81,6 +83,8 @@ QDoubleSpinBox *makeNumberInput(double minimum, double maximum, double step)
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
+    QString profileLoadError;
+    const bool profilesLoaded = profileCatalog_.load(&profileLoadError);
     setWindowTitle("Kestrane Slicer");
     resize(1520, 940);
     setMinimumSize(1180, 720);
