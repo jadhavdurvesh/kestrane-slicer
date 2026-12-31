@@ -17,8 +17,11 @@ class ModelViewport final : public QWidget
 public:
     explicit ModelViewport(QWidget *parent = nullptr);
 
-    bool loadStlFile(const QString &filePath, QString *errorMessage = nullptr);
-    bool load3mfFile(const QString &filePath, QString *errorMessage = nullptr);
+    bool displayImportedModel(
+        vtkPolyData *data,
+        const QString &dimensionUnit,
+        QString *errorMessage = nullptr
+    );
     QString modelSummary() const;
     void clearModel();
 
