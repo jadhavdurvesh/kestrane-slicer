@@ -239,6 +239,14 @@ void ModelViewport::createActorForObject(const SceneObject &object)
 
     auto actor = vtkSmartPointer<vtkActor>::New();
     actor->SetMapper(mapper);
+    // Keep rotation and scaling centred on the mesh rather than its file origin.
+    double meshBounds[6]{};
+    object.mesh->GetBounds(meshBounds);
+    actor->SetOrigin(
+        (meshBounds[0] + meshBounds[1]) * 0.5,
+        (meshBounds[2] + meshBounds[3]) * 0.5,
+        (meshBounds[4] + meshBounds[5]) * 0.5
+    );
     actor->GetProperty()->SetColor(0.72, 0.78, 0.86);
     actor->GetProperty()->SetAmbient(0.18);
     actor->GetProperty()->SetDiffuse(0.78);
